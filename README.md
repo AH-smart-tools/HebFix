@@ -13,8 +13,8 @@ A small Windows tool that detects Hebrew typed while the keyboard layout is set 
 Download the ZIP from [Releases](../../releases), extract it, and run `install.cmd`. No administrator rights are needed.
 
 - **Install location:** `%LOCALAPPDATA%\HebFix`.
-- **Shortcuts:** one in the Start menu and one in the Startup folder, so HebFix starts when you sign in to Windows.
-- **Uninstall:** run `uninstall.cmd`. It removes the files and both shortcuts.
+- **Shortcut:** one in the Start menu. The installer does not set up autostart. To start HebFix when you sign in to Windows, right-click the tray icon and choose "Start with Windows". This adds a value under `HKCU\...\CurrentVersion\Run`, and choosing it again removes the value.
+- **Uninstall:** run `uninstall.cmd`. It removes the files, the shortcut and the autostart value.
 
 ## Privacy and security
 - **No network access.** HebFix never sends or receives data over the network. The code contains no network calls.
@@ -22,7 +22,7 @@ Download the ZIP from [Releases](../../releases), extract it, and run `install.c
 - **One file on disk.** The only file HebFix writes is `ignore-words.txt`, the list of words whose fix you undid.
 - **Visible and in your control.** A tray icon is always shown. You can pause or exit HebFix from it at any time.
 - **Skipped windows.** Standard Windows password fields and configured password managers are skipped.
-- **No elevation and no system changes**, apart from the two shortcuts described above.
+- **No elevation.** System changes are limited to the Start menu shortcut, plus autostart only if you turn it on.
 
 This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
 

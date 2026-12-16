@@ -28,6 +28,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using Microsoft.Win32;
 
 namespace HebFixNS {
 
@@ -404,6 +405,23 @@ public static class App {
         pauseItem.Text = p ? "הפעל" : "השהה";
     }
 
+    // ---------- הפעלה עם Windows (רק לפי בחירת המשתמש) ----------
+    const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    static string runCmd;
+    static ToolStripMenuItem autoItem;
+
+    static bool AutoStartEnabled() {
+        using (var k = Registry.CurrentUser.OpenSubKey(RunKey)) { return k != null && k.GetValue("HebFix") != null; }
+    }
+    static void SetAutoStart(bool on) {
+        try {
+            using (var k = Registry.CurrentUser.CreateSubKey(RunKey)) {
+                if (on) k.SetValue("HebFix", runCmd); else k.DeleteValue("HebFix", false);
+            }
+        } catch (Exception ex) { MessageBox.Show(ex.Message, "HebFix"); }
+        autoItem.Checked = AutoStartEnabled();
+    }
+
     static void LoadLayouts() {
         int n = GetKeyboardLayoutList(0, null);
         var arr = new IntPtr[n]; GetKeyboardLayoutList(n, arr);
@@ -436,6 +454,11 @@ public static class App {
             var menu = new ContextMenuStrip();
             pauseItem = new ToolStripMenuItem("השהה", null, delegate { SetPaused(!paused); });
             menu.Items.Add(pauseItem);
+            runCmd = "\"" + Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe") + "\" -NoProfile -STA -ExecutionPolicy RemoteSigned -WindowStyle Hidden -File \"" + Path.Combine(dir, "HebFix.ps1") + "\"";
+            autoItem = new ToolStripMenuItem("הפעל עם Windows", null, delegate { SetAutoStart(!autoItem.Checked); });
+            autoItem.Checked = AutoStartEnabled();
+            menu.Items.Add(autoItem);
+            menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(new ToolStripMenuItem("יציאה", null, delegate { Application.ExitThread(); }));
             tray = new NotifyIcon(); tray.ContextMenuStrip = menu; tray.Visible = true;
             tray.DoubleClick += delegate { SetPaused(!paused); };
@@ -447,7 +470,15 @@ public static class App {
             msHook = SetWindowsHookEx(14, msProc, mod, 0);
             if (kbHook == IntPtr.Zero) { tray.Visible = false; MessageBox.Show("Keyboard hook failed.", "HebFix"); return; }
 
-            tray.ShowBalloonTip(2000, "HebFix", "פועל. Ctrl+Shift+Space להמרה ידנית.", ToolTipIcon.Info);
+            // אם ההפעלה האוטומטית פעילה אבל התיקייה זזה, מעדכנים את הנתיב
+            if (autoItem.Checked) {
+                using (var k = Registry.CurrentUser.OpenSubKey(RunKey)) {
+                    if (k != null && (k.GetValue("HebFix") as string) != runCmd) SetAutoStart(true);
+                }
+            }
+            tray.ShowBalloonTip(3000, "HebFix", autoItem.Checked
+                ? "פועל. Ctrl+Shift+Space להמרה ידנית."
+                : "פועל. להפעלה אוטומטית עם Windows: לחיצה ימנית על האייקון.", ToolTipIcon.Info);
             Application.Run();
 
             UnhookWindowsHookEx(kbHook); if (msHook != IntPtr.Zero) UnhookWindowsHookEx(msHook);

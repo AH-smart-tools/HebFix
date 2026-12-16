@@ -8,5 +8,6 @@ Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" |
 foreach ($folder in [Environment]::GetFolderPath('Startup'), [Environment]::GetFolderPath('Programs')) {
     Remove-Item -Path (Join-Path $folder 'HebFix.lnk') -ErrorAction SilentlyContinue
 }
+Remove-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'HebFix' -ErrorAction SilentlyContinue
 Remove-Item -Path $dst -Recurse -Force -ErrorAction SilentlyContinue
 Write-Host 'HebFix הוסר.'

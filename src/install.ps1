@@ -18,17 +18,19 @@ foreach ($f in 'HebFix.ps1', 'uninstall.ps1', 'uninstall.cmd', 'README.md') {
     Copy-Item -Path (Join-Path $src $f) -Destination $dst -Force
 }
 
-# קיצורי דרך: הפעלה עם כניסה ל-Windows + תפריט התחל
+# גרסאות קודמות הוסיפו קיצור דרך בתיקיית ההפעלה בלי לשאול - מסירים אותו
+Remove-Item -Path (Join-Path ([Environment]::GetFolderPath('Startup')) 'HebFix.lnk') -ErrorAction SilentlyContinue
+
+# קיצור דרך בתפריט התחל בלבד. הפעלה עם Windows נבחרת על ידי המשתמש מתפריט האייקון.
 $shell = New-Object -ComObject WScript.Shell
-foreach ($folder in [Environment]::GetFolderPath('Startup'), [Environment]::GetFolderPath('Programs')) {
-    $lnk = $shell.CreateShortcut((Join-Path $folder 'HebFix.lnk'))
-    $lnk.TargetPath = $ps
-    $lnk.Arguments = $runArgs
-    $lnk.WorkingDirectory = $dst
-    $lnk.WindowStyle = 7
-    $lnk.Description = 'HebFix - תיקון עברית שהוקלדה באנגלית'
-    $lnk.Save()
-}
+$lnk = $shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Programs')) 'HebFix.lnk'))
+$lnk.TargetPath = $ps
+$lnk.Arguments = $runArgs
+$lnk.WorkingDirectory = $dst
+$lnk.WindowStyle = 7
+$lnk.Description = 'HebFix - תיקון עברית שהוקלדה באנגלית'
+$lnk.Save()
 
 Start-Process -FilePath $ps -ArgumentList $runArgs -WindowStyle Hidden
-Write-Host "HebFix הותקן ב-$dst ויעלה אוטומטית עם כל כניסה ל-Windows."
+Write-Host "HebFix הותקן ב-$dst ופועל עכשיו."
+Write-Host 'כדי שיעלה אוטומטית עם Windows: לחיצה ימנית על האייקון ליד השעון > "הפעל עם Windows".'
