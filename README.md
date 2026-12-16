@@ -29,8 +29,8 @@ This program will not transfer any information to other networked systems unless
 ## Code signing policy
 Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
 
-- **Committers and reviewers:** [members of the __ORG__ organization](https://github.com/orgs/__ORG__/people)
-- **Approvers:** [owners of the __ORG__ organization](https://github.com/orgs/__ORG__/people?query=role%3Aowner)
+- **Committers and reviewers:** [members of the AH-smart-tools organization](https://github.com/orgs/AH-smart-tools/people)
+- **Approvers:** [owners of the AH-smart-tools organization](https://github.com/orgs/AH-smart-tools/people?query=role%3Aowner)
 
 Release packages are built from this repository by GitHub Actions ([.github/workflows/build.yml](.github/workflows/build.yml)). Every signing request is approved manually by an approver.
 
