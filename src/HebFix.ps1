@@ -414,7 +414,7 @@ public static class App {
 
         SwitchLayout(l.convHeb);
         Replace(keys.Length, l.conv, tE == null ? vk : 0, l.caps);
-        if (kind != 0) Notify(l.caps ? "Caps Lock כובה. תוקן ל: " + fix : "תוקן ל: " + fix);
+        Notify(l.caps ? "Caps Lock כובה. תוקן ל: " + fix : "תוקן ל: " + fix);
         return true; // מקש הסיום נבלע ונשלח מחדש אחרי התיקון
     }
 
@@ -488,9 +488,9 @@ public static class App {
         if (ignore.Add(w) && ignorePath != null) { try { File.AppendAllText(ignorePath, w + Environment.NewLine); } catch { } }
     }
 
-    // ---------- הודעה קטנה אחרי תיקון Caps Lock ----------
+    // ---------- הודעה קטנה אחרי כל תיקון אוטומטי (פעילה כברירת מחדל) ----------
     [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr h, ref Point p);
-    static bool notifyCaps = true;
+    static bool notifyOn = true;
     static string settingsPath;
     static Control ui;
     static ToastForm toast;
@@ -534,7 +534,7 @@ public static class App {
     }
 
     static void Notify(string msg) {
-        if (!notifyCaps || ui == null) return;
+        if (!notifyOn || ui == null) return;
         // מיקום הסמן בחלון שבו מקלידים. תוכנות שלא מדווחות עליו (חלק מהדפדפנים): פינת המסך
         IntPtr fg = GetForegroundWindow();
         var gi = new GUITHREADINFO(); gi.cbSize = Marshal.SizeOf(typeof(GUITHREADINFO));
@@ -550,9 +550,9 @@ public static class App {
         }));
     }
     static void SetNotify(bool on) {
-        notifyCaps = on;
+        notifyOn = on;
         if (notifyItem != null) notifyItem.Checked = on;
-        if (settingsPath != null) { try { File.WriteAllText(settingsPath, "notify-caps=" + (on ? "1" : "0") + Environment.NewLine); } catch { } }
+        if (settingsPath != null) { try { File.WriteAllText(settingsPath, "notify=" + (on ? "1" : "0") + Environment.NewLine); } catch { } }
     }
 
     // ---------- מגש ----------
@@ -612,7 +612,7 @@ public static class App {
             ignorePath = Path.Combine(dir, "ignore-words.txt");
             if (File.Exists(ignorePath)) foreach (var line in File.ReadAllLines(ignorePath)) { var w = line.Trim(); if (w.Length > 0) ignore.Add(w); } // באותיות גדולות = מילה שהוקלדה עם Caps Lock
             settingsPath = Path.Combine(dir, "settings.txt");
-            if (File.Exists(settingsPath)) foreach (var line in File.ReadAllLines(settingsPath)) if (line.Trim() == "notify-caps=0") notifyCaps = false;
+            if (File.Exists(settingsPath)) foreach (var line in File.ReadAllLines(settingsPath)) if (line.Trim() == "notify=0") notifyOn = false; // כבויה רק אם המשתמש כיבה
         }
     }
 
@@ -633,8 +633,8 @@ public static class App {
             autoItem = new ToolStripMenuItem("הפעל עם Windows", null, delegate { SetAutoStart(!autoItem.Checked); });
             autoItem.Checked = AutoStartEnabled();
             menu.Items.Add(autoItem);
-            notifyItem = new ToolStripMenuItem("הודעה על תיקון Caps Lock", null, delegate { SetNotify(!notifyCaps); });
-            notifyItem.Checked = notifyCaps;
+            notifyItem = new ToolStripMenuItem("הודעה על תיקון", null, delegate { SetNotify(!notifyOn); });
+            notifyItem.Checked = notifyOn;
             menu.Items.Add(notifyItem);
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(new ToolStripMenuItem("יציאה", null, delegate { Application.ExitThread(); }));
