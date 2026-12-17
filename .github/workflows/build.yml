@@ -98,8 +98,8 @@ jobs:
           $setup = if ($env:SIGN -eq 'true') { 'out/setup-signed' } else { 'out/setup' }
           Copy-Item "$setup/*.exe", 'out/*.zip' out/release/
           Get-ChildItem out/release | ForEach-Object {
-            $s = Get-AuthenticodeSignature $_.FullName
-            "{0}  {1}  signature: {2}" -f (Get-FileHash $_.FullName).Hash, $_.Name, $s.Status
+            $sig = if ($_.Extension -eq '.exe') { 'signature: ' + (Get-AuthenticodeSignature $_.FullName).Status } else { '' }
+            "{0}  {1}  {2}" -f (Get-FileHash $_.FullName).Hash, $_.Name, $sig
           }
 
       - uses: actions/upload-artifact@v4
