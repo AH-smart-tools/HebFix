@@ -145,12 +145,24 @@ public static class App {
         return null;
     }
 
-    static string KeysToEng(int[] keys) { var sb = new StringBuilder(); foreach (int k in keys) sb.Append(VkToEng(k)); return sb.ToString(); }
-    static string KeysToHeb(int[] keys) { var sb = new StringBuilder(); foreach (int k in keys) sb.Append(EngToHeb(VkToEng(k))); return sb.ToString(); }
+    // דגלים שנשמרים בבאפר יחד עם קוד המקש: Shift היה לחוץ, Caps Lock היה דולק
+    const int SH = 0x100, CP = 0x200, VKM = 0xFF;
+
+    static string KeysToEng(int[] keys) { var sb = new StringBuilder(); foreach (int k in keys) sb.Append(VkToEng(k & VKM)); return sb.ToString(); }
+    static string KeysToHeb(int[] keys) { var sb = new StringBuilder(); foreach (int k in keys) sb.Append(EngToHeb(VkToEng(k & VKM))); return sb.ToString(); }
     static int LetterCount(int[] keys) { return keys.Length; } // כל מקשי המילה הם אותיות בעברית
 
     // מילים באנגלית בנות 2 אותיות (בודק האיות מקבל גם קיצורים כמו kt/fi/ha)
     static readonly HashSet<string> En2 = new HashSet<string>(("am an as at be by do go he hi if in is it me my no of oh ok on or so to up us we ah eh ex hm ok ox pa ma yo ya ye tv pc pm id ad").Split(' '));
+
+    // ראשי תיבות נפוצים שנכתבים באותיות גדולות בכוונה. בודק האיות לא עוזר כאן:
+    // הוא מאשר כל מילה באותיות גדולות, ולא מכיר את API או SQL באותיות קטנות
+    static readonly HashSet<string> Acronyms = new HashSet<string>((
+        "ai hr it pr qa ui ux cv dj vp hd uk eu un gb mb kb ml cm mm km kg ip bc ce ny la dc pc tv id ok os us " +
+        "api sql css php json xml html http https url dns vpn lan wan usb pdf cpu gpu ram ssd hdd sms gps ios " +
+        "gpt crm erp ceo cto cfo coo cio ciso kpi roi seo faq diy fyi asap nasa fbi cia ibm bmw nba nfl usa idf " +
+        "sap aws gcp sdk ide npm git ssh ftp tcp udp ssl tls mfa sso iso gdpr hmo ups dhl").Split(' '));
+    static bool IsLetters(string w) { foreach (char c in w) if (c < 'a' || c > 'z') return false; return w.Length > 0; }
 
     static bool EnValid(string eng) {
         string w = eng.TrimEnd(';', ',', '.');
@@ -172,6 +184,71 @@ public static class App {
         return 0;
     }
 
+    // ---------- Caps Lock ----------
+    // 0 = מילה רגילה, 1 = הכל עם Caps ובלי Shift (שלום יצא AKUO), 2 = הדפוס hELLO,
+    // 4 = Caps Lock נלחץ באמצע המילה, בלי Shift (עכשיו יצא עכAHU), 3 = אחר: לא מתקנים
+    static int CapsKind(int[] keys) {
+        bool anyFlag = false, allCaps = true, anyShift = false;
+        foreach (int k in keys) {
+            if ((k & (SH | CP)) != 0) anyFlag = true;
+            if ((k & CP) == 0) allCaps = false;
+            if ((k & SH) != 0) anyShift = true;
+        }
+        if (!anyFlag) return 0;
+        if (!anyShift) return allCaps ? 1 : 4;
+        if (!allCaps) return 3;
+        if (keys.Length < 2 || (keys[0] & SH) == 0) return 3;
+        for (int i = 1; i < keys.Length; i++) if ((keys[i] & SH) != 0) return 3;
+        foreach (int k in keys) { int v = k & VKM; if (v < 0x41 || v > 0x5A) return 3; }
+        return 2;
+    }
+    // המילה כפי שהיא מופיעה על המסך. בפריסה עברית, Caps בלי Shift (או Shift בלי Caps) מקליד אנגלית
+    static string ScreenOf(int[] keys, bool hebLayout) {
+        var sb = new StringBuilder();
+        foreach (int k in keys) {
+            bool cp = (k & CP) != 0, sh = (k & SH) != 0;
+            char c = VkToEng(k & VKM);
+            if (hebLayout && cp == sh) sb.Append(EngToHeb(c));
+            else sb.Append(cp != sh ? char.ToUpperInvariant(c) : c);
+        }
+        return sb.ToString();
+    }
+    // ראשי תיבות בתוך מילה מעורבת, כמו הAPI או בSQL: רצף אותיות שהוקלד עם Caps ונמצא ברשימה
+    static bool HasAcronym(int[] keys) {
+        var sb = new StringBuilder();
+        for (int i = 0; i <= keys.Length; i++) {
+            if (i < keys.Length && (keys[i] & CP) != 0) { sb.Append(VkToEng(keys[i] & VKM)); continue; }
+            if (sb.Length > 0 && Acronyms.Contains(sb.ToString())) return true;
+            sb.Clear();
+        }
+        return false;
+    }
+    // התיקון למילה שהוקלדה עם Caps Lock, או null אם לא מתקנים
+    static string DecideCaps(int kind, int[] keys, bool engLayout, string screen) {
+        if (ignore.Contains(screen)) return null;
+        string eng = KeysToEng(keys), heb = KeysToHeb(keys);
+        int letters = LetterCount(keys);
+        if (kind == 1) {
+            // ראשי תיבות באנגלית (NASA, HTML, AI) נשארים. בודק האיות מאשר כל מילה באותיות גדולות,
+            // ולכן בודקים גם את הצורה Nasa (רק מ-3 אותיות: בצורה הזו הוא מקבל כמעט כל צמד אותיות), וגם רשימה קבועה
+            if (letters < minLetters || EnValid(eng) || Acronyms.Contains(eng)) return null;
+            if (eng.Length > 2 && IsLetters(eng) && Spell.EnOk(char.ToUpperInvariant(eng[0]) + eng.Substring(1))) return null;
+            if (Spell.HeOk(heb)) return heb;
+        } else if (kind == 2 && engLayout) {
+            return char.ToUpperInvariant(eng[0]) + eng.Substring(1);
+        } else if (kind == 4) {
+            if (letters < minLetters || HasAcronym(keys)) return null;
+            if (engLayout) {
+                if (EnValid(eng)) return eng;            // helLO -> hello
+                if (Spell.HeOk(heb)) return heb;         // akUO -> שלום
+            } else {
+                if (Spell.HeOk(heb)) return heb;         // עכAHU -> עכשיו
+                if (reverse && EnValid(eng)) return eng;
+            }
+        }
+        return null;
+    }
+
     // ---------- מצב ----------
     static IntPtr kbHook, msHook; static HookProc kbProc, msProc;
     static IntPtr hklHe, hklEn;
@@ -179,7 +256,8 @@ public static class App {
     static bool paused;
     static List<int> buf = new List<int>();
     static IntPtr wordWnd;
-    class Last { public string eng, heb, tE, tH; public bool engLayout; public int auto; }
+    // orig = מה שהוקלד, conv = הגרסה המומרת. שניהם כולל תו הסיום
+    class Last { public string orig, conv, key; public bool origHeb, convHeb, auto, caps; }
     static Last last;
     static HashSet<string> ignore = new HashSet<string>();
     static string ignorePath;
@@ -218,7 +296,7 @@ public static class App {
     static INPUT Key(ushort vk, ushort scan, uint flags) {
         var i = new INPUT(); i.type = 1; i.u.ki.wVk = vk; i.u.ki.wScan = scan; i.u.ki.dwFlags = flags; return i;
     }
-    static void Replace(int backspaces, string text, int termVk) {
+    static void Replace(int backspaces, string text, int termVk, bool toggleCaps = false) {
         var list = new List<INPUT>();
         for (int i = 0; i < backspaces; i++) { list.Add(Key(0x08, 0, 0)); list.Add(Key(0x08, 0, 2)); }
         foreach (char c in text) {
@@ -227,6 +305,7 @@ public static class App {
             list.Add(Key(0, c, 4)); list.Add(Key(0, c, 4 | 2));
         }
         if (termVk > 0) { list.Add(Key((ushort)termVk, 0, 0)); list.Add(Key((ushort)termVk, 0, 2)); }
+        if (toggleCaps) { list.Add(Key(0x14, 0x3A, 0)); list.Add(Key(0x14, 0x3A, 2)); }
         if (list.Count > 0) SendInput((uint)list.Count, list.ToArray(), Marshal.SizeOf(typeof(INPUT)));
     }
     static void SwitchLayout(bool toHeb) {
@@ -267,7 +346,8 @@ public static class App {
             return true;
         }
         if (paused) return false;
-        if (vk == 0x10 || vk == 0xA0 || vk == 0xA1 || vk == 0x11 || vk == 0xA2 || vk == 0xA3 || vk == 0x14) return false;
+        if (vk == 0x10 || vk == 0xA0 || vk == 0xA1 || vk == 0x11 || vk == 0xA2 || vk == 0xA3) return false;
+        if (vk == 0x14) { last = null; return false; } // Caps Lock באמצע מילה: המילה נמשכת, כל מקש זוכר את מצב ה-Caps שלו
         if (vk == 0x12 || vk == 0xA4 || vk == 0xA5 || vk == 0x5B || vk == 0x5C) { ResetAll(); return false; }
         if (ctrl || alt || win) { ResetAll(); return false; }
         if (vk >= 0xA6 && vk <= 0xB7) return false; // מקשי מדיה
@@ -280,7 +360,7 @@ public static class App {
         if (IsTerminator(vk, shift)) return OnTerminator(vk, shift, fg);
         if (IsWordKey(vk)) {
             bool caps = (GetKeyState(0x14) & 1) != 0;
-            buf.Add((shift || caps) ? -1 : vk);
+            buf.Add(vk | (shift ? SH : 0) | (caps ? CP : 0));
             return false;
         }
         if (IsPrintable(vk)) { buf.Add(-1); return false; }
@@ -291,29 +371,53 @@ public static class App {
     static bool OnTerminator(int vk, bool shift, IntPtr fg) {
         int[] keys = buf.ToArray(); buf.Clear();
         if (keys.Length == 0 || Array.IndexOf(keys, -1) >= 0) return false;
+        int kind = CapsKind(keys);
+        if (kind == 3) return false;
         int lang = LangOf(fg);
         bool isEng = lang == 0x09, isHeb = lang == 0x0D;
         if (!isEng && !isHeb) return false;
+        if (kind == 2 && !isEng) return false;
 
         string eng = KeysToEng(keys), heb = KeysToHeb(keys);
         string tE = TermChar(vk, shift, false), tH = TermChar(vk, shift, true);
-        bool blk = IsBlocked(fg);
-        int target = 0;
-        if (!blk) {
-            int letters = LetterCount(keys);
-            var task = Task.Run(() => Decide(eng, heb, isEng, letters)); // בדיקת איות מחוץ ל-hook
-            if (task.Wait(400)) target = task.Result;
+        int letters = LetterCount(keys);
+
+        var l = new Last(); l.origHeb = isHeb;
+        Func<string> decide;   // מחזיר את המילה המתוקנת, או null
+        string manual;         // ההמרה ל-Ctrl+Shift+Space אם לא תוקן אוטומטית
+        if (kind == 0) {
+            l.orig = isEng ? eng + tE : heb + tH;
+            l.key = eng;
+            manual = isEng ? heb : eng;
+            decide = () => Decide(eng, heb, isEng, letters) != 0 ? manual : null;
+        } else {
+            // Caps Lock: על המסך יש אותיות אנגליות גדולות, ואם Caps עדיין דולק גם תו סיום של אנגלית, גם בפריסה עברית
+            string screen = ScreenOf(keys, isHeb);
+            l.caps = (keys[keys.Length - 1] & CP) != 0; // Caps Lock עדיין דולק: לכבות אחרי התיקון
+            l.orig = screen + (l.caps || isEng ? tE : tH);
+            l.key = screen;
+            manual = kind == 2 ? char.ToUpperInvariant(eng[0]) + eng.Substring(1) : heb;
+            decide = () => DecideCaps(kind, keys, isEng, screen);
         }
 
-        if (tE != null) {
-            last = new Last(); last.eng = eng; last.heb = heb; last.tE = tE; last.tH = tH; last.engLayout = isEng; last.auto = target;
+        string fix = null;
+        if (!IsBlocked(fg)) {
+            var task = Task.Run(decide); // בדיקת איות מחוץ ל-hook
+            if (task.Wait(400)) fix = task.Result;
         }
-        if (target == 0) return false;
+        l.auto = fix != null;
+        string conv = fix ?? manual;
+        l.convHeb = conv == heb;
+        l.conv = conv + (l.convHeb ? tH : tE);
+        if (tE != null) last = l;
+        if (!l.auto) return false;
 
-        bool toHeb = target == 1;
-        string text = (toHeb ? heb : eng) + ((toHeb ? tH : tE) ?? "");
-        SwitchLayout(toHeb);
-        Replace(keys.Length, text, tE == null ? vk : 0);
+        SwitchLayout(l.convHeb);
+        Replace(keys.Length, l.conv, tE == null ? vk : 0, l.caps);
+        string msg = "תוקן ל: " + fix;
+        if (l.convHeb != l.origHeb) msg += "\n" + (l.convHeb ? "המקלדת הוחלפה לעברית" : "המקלדת הוחלפה לאנגלית");
+        if (l.caps) msg += "\n" + "Caps Lock כובה";
+        Notify(msg);
         return true; // מקש הסיום נבלע ונשלח מחדש אחרי התיקון
     }
 
@@ -327,6 +431,13 @@ public static class App {
             if (buf.Count > 0) {
                 int[] keys = buf.ToArray(); buf.Clear();
                 if (Array.IndexOf(keys, -1) >= 0) return;
+                int kind = CapsKind(keys);
+                if (kind == 1 || kind == 4) { // AKUO או עכAHU באמצע מילה: לעברית ולכבות את Caps Lock
+                    SwitchLayout(true);
+                    Replace(keys.Length, KeysToHeb(keys), 0, (keys[keys.Length - 1] & CP) != 0);
+                    return;
+                }
+                if (kind != 0) return;
                 bool toHeb = LangOf(fg) != 0x0D;
                 SwitchLayout(toHeb);
                 Replace(keys.Length, toHeb ? KeysToHeb(keys) : KeysToEng(keys), 0);
@@ -334,16 +445,14 @@ public static class App {
             }
             if (last != null) {
                 Last l = last; last = null;
-                string orig = l.engLayout ? l.eng + l.tE : l.heb + l.tH;
-                string conv = l.engLayout ? l.heb + l.tH : l.eng + l.tE;
-                if (l.auto != 0) {
-                    // ביטול תיקון אוטומטי
-                    SwitchLayout(!l.engLayout ? true : false);
-                    Replace(conv.Length, orig, 0);
-                    AddIgnore(l.eng);
+                if (l.auto) {
+                    // ביטול תיקון אוטומטי. אם התיקון כיבה את Caps Lock, מדליקים אותו שוב
+                    SwitchLayout(l.origHeb);
+                    Replace(l.conv.Length, l.orig, 0, l.caps);
+                    AddIgnore(l.key);
                 } else {
-                    SwitchLayout(l.engLayout);
-                    Replace(orig.Length, conv, 0);
+                    SwitchLayout(l.convHeb);
+                    Replace(l.orig.Length, l.conv, 0, l.caps);
                 }
                 return;
             }
@@ -380,6 +489,73 @@ public static class App {
 
     static void AddIgnore(string w) {
         if (ignore.Add(w) && ignorePath != null) { try { File.AppendAllText(ignorePath, w + Environment.NewLine); } catch { } }
+    }
+
+    // ---------- הודעה קטנה אחרי כל תיקון אוטומטי (פעילה כברירת מחדל) ----------
+    [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr h, ref Point p);
+    static bool notifyOn = true;
+    static string settingsPath;
+    static Control ui;
+    static ToastForm toast;
+    static ToolStripMenuItem notifyItem;
+
+    class ToastForm : Form {
+        readonly Label text;
+        readonly System.Windows.Forms.Timer timer;
+        public ToastForm() {
+            FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual;
+            BackColor = Color.FromArgb(0, 102, 204);
+            text = new Label { Dock = DockStyle.Fill, ForeColor = Color.White, Font = new Font("Segoe UI", 9.5f),
+                               TextAlign = ContentAlignment.MiddleCenter, RightToLeft = RightToLeft.Yes };
+            Controls.Add(text);
+            timer = new System.Windows.Forms.Timer { Interval = 2500 };
+            timer.Tick += delegate { timer.Stop(); Hide(); };
+            text.Click += delegate { timer.Stop(); Hide(); };
+        }
+        // לא לוקח פוקוס מהחלון שבו מקלידים, תמיד מעל, לא בשורת המשימות
+        protected override bool ShowWithoutActivation { get { return true; } }
+        protected override CreateParams CreateParams {
+            get { var p = base.CreateParams; p.ExStyle |= 0x08000000 | 0x80 | 0x8; return p; } // NOACTIVATE | TOOLWINDOW | TOPMOST
+        }
+        public void Pop(string msg, Point caret, bool hasCaret, Rectangle area) {
+            text.Text = msg + "\n" + "Ctrl+Shift+Space לביטול";
+            Size sz = TextRenderer.MeasureText(text.Text, text.Font);
+            Size = new Size(sz.Width + 24, sz.Height + 14);
+            int x, y;
+            if (hasCaret) {
+                x = caret.X - Width / 2; y = caret.Y + 8;
+                if (y + Height > area.Bottom) y = caret.Y - Height - 32;
+            } else {
+                x = area.Right - Width - 16; y = area.Bottom - Height - 16;
+            }
+            x = Math.Max(area.Left, Math.Min(x, area.Right - Width));
+            y = Math.Max(area.Top, Math.Min(y, area.Bottom - Height));
+            Location = new Point(x, y);
+            if (!Visible) Show();
+            timer.Stop(); timer.Start();
+        }
+    }
+
+    static void Notify(string msg) {
+        if (!notifyOn || ui == null) return;
+        // מיקום הסמן בחלון שבו מקלידים. תוכנות שלא מדווחות עליו (חלק מהדפדפנים): פינת המסך
+        IntPtr fg = GetForegroundWindow();
+        var gi = new GUITHREADINFO(); gi.cbSize = Marshal.SizeOf(typeof(GUITHREADINFO));
+        var pt = new Point();
+        bool hasCaret = GetGUIThreadInfo(FgThread(fg), ref gi) && gi.caret != IntPtr.Zero;
+        if (hasCaret) { pt = new Point(gi.rc.l, gi.rc.b); hasCaret = ClientToScreen(gi.caret, ref pt); }
+        Rectangle area = hasCaret ? Screen.FromPoint(pt).WorkingArea : Screen.FromHandle(fg).WorkingArea;
+        ui.BeginInvoke(new Action(() => {
+            try {
+                if (toast == null || toast.IsDisposed) toast = new ToastForm();
+                toast.Pop(msg, pt, hasCaret, area);
+            } catch { }
+        }));
+    }
+    static void SetNotify(bool on) {
+        notifyOn = on;
+        if (notifyItem != null) notifyItem.Checked = on;
+        if (settingsPath != null) { try { File.WriteAllText(settingsPath, "notify=" + (on ? "1" : "0") + Environment.NewLine); } catch { } }
     }
 
     // ---------- מגש ----------
@@ -437,7 +613,9 @@ public static class App {
         if (excl != null) foreach (var e in excl) excluded.Add(e);
         if (dir != null) {
             ignorePath = Path.Combine(dir, "ignore-words.txt");
-            if (File.Exists(ignorePath)) foreach (var line in File.ReadAllLines(ignorePath)) { var w = line.Trim().ToLowerInvariant(); if (w.Length > 0) ignore.Add(w); }
+            if (File.Exists(ignorePath)) foreach (var line in File.ReadAllLines(ignorePath)) { var w = line.Trim(); if (w.Length > 0) ignore.Add(w); } // באותיות גדולות = מילה שהוקלדה עם Caps Lock
+            settingsPath = Path.Combine(dir, "settings.txt");
+            if (File.Exists(settingsPath)) foreach (var line in File.ReadAllLines(settingsPath)) if (line.Trim() == "notify=0") notifyOn = false; // כבויה רק אם המשתמש כיבה
         }
     }
 
@@ -449,7 +627,7 @@ public static class App {
             Configure(minL, rev, excl, dir);
             LoadLayouts();
 
-            var ctx = new Control(); ctx.CreateControl(); // מתקין SynchronizationContext של WinForms
+            ui = new Control(); ui.CreateControl(); // מתקין SynchronizationContext של WinForms, ומשמש להצגת ההודעה
 
             var menu = new ContextMenuStrip();
             pauseItem = new ToolStripMenuItem("השהה", null, delegate { SetPaused(!paused); });
@@ -458,6 +636,9 @@ public static class App {
             autoItem = new ToolStripMenuItem("הפעל עם Windows", null, delegate { SetAutoStart(!autoItem.Checked); });
             autoItem.Checked = AutoStartEnabled();
             menu.Items.Add(autoItem);
+            notifyItem = new ToolStripMenuItem("הודעה על תיקון", null, delegate { SetNotify(!notifyOn); });
+            notifyItem.Checked = notifyOn;
+            menu.Items.Add(notifyItem);
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(new ToolStripMenuItem("יציאה", null, delegate { Application.ExitThread(); }));
             tray = new NotifyIcon(); tray.ContextMenuStrip = menu; tray.Visible = true;
@@ -496,6 +677,32 @@ public static class App {
         string eng = KeysToEng(k), heb = KeysToHeb(k);
         int t = Decide(eng, heb, engLayout, LetterCount(k));
         return t == 0 ? "-" : (t == 1 ? heb : eng);
+    }
+    // מילה כפי שהופיעה על המסך עם Caps Lock דולק: אות קטנה = Shift היה לחוץ
+    public static string SimulateCaps(string screen, bool engLayout, int minL) {
+        if (!Spell.Init()) return "NO SPELL";
+        minLetters = minL;
+        var keys = new List<int>();
+        foreach (char c in screen) keys.Add(CharToVk(char.ToLowerInvariant(c)) | CP | (char.IsLower(c) ? SH : 0));
+        return SimKeys(keys.ToArray(), engLayout, screen);
+    }
+    // Caps Lock נלחץ באמצע מילה: אות גדולה = Caps היה דולק, אות עברית או אות קטנה = מקש רגיל
+    public static string SimulateMixed(string screen, bool engLayout, int minL) {
+        if (!Spell.Init()) return "NO SPELL";
+        minLetters = minL;
+        var keys = new List<int>();
+        foreach (char c in screen) {
+            char e = HebKeys.IndexOf(c) >= 0 && c != ',' && c != '.' ? HebToEng(c) : char.ToLowerInvariant(c);
+            keys.Add(CharToVk(e) | (char.IsUpper(c) ? CP : 0));
+        }
+        return SimKeys(keys.ToArray(), engLayout, screen);
+    }
+    static string SimKeys(int[] k, bool engLayout, string screen) {
+        int kind = CapsKind(k);
+        if (kind == 0 || kind == 3) return "-";
+        string shown = ScreenOf(k, !engLayout);
+        if (shown != screen) return "BAD SCREEN " + shown;
+        return DecideCaps(kind, k, engLayout, screen) ?? "-";
     }
 }
 }
