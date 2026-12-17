@@ -825,13 +825,14 @@ public static class App {
         var all = new List<string>(opts);
         if (l.auto) all.Add(l.word); // המילה כפי שהוקלדה, לביטול התיקון
         barFor = l; barOptions = all;
-        Rectangle area = Screen.FromHandle(fg).WorkingArea;
+        Screen scr = Screen.FromHandle(fg);
+        Rectangle full = scr.Bounds, work = scr.WorkingArea;
         bool auto = l.auto;
         ui.BeginInvoke(new Action(() => {
             try {
                 if (barFor != l) return;
                 if (bar == null || bar.IsDisposed) bar = new BarForm();
-                bar.ShowOptions(all, auto, area);
+                bar.ShowOptions(all, auto, full, work);
             } catch { }
         }));
     }
@@ -896,7 +897,7 @@ public static class App {
             panel.Controls.Add(lb);
             return lb;
         }
-        public void ShowOptions(List<string> opts, bool auto, Rectangle area) {
+        public void ShowOptions(List<string> opts, bool auto, Rectangle full, Rectangle work) {
             panel.SuspendLayout();
             foreach (Control c in panel.Controls) c.Dispose();
             panel.Controls.Clear();
@@ -912,7 +913,11 @@ public static class App {
             int w = panel.Padding.Horizontal, h = 0;
             foreach (Control c in panel.Controls) { Size s = c.PreferredSize; w += s.Width + c.Margin.Horizontal; h = Math.Max(h, s.Height + c.Margin.Vertical); }
             Size = new Size(w, h + panel.Padding.Vertical);
-            Location = new Point(area.Left + (area.Width - Width) / 2, area.Bottom - Height - 24);
+            // מעל שורת המשימות, כדי לא להסתיר את הטקסט. בלי שורת משימות בתחתית: בתחתית המסך
+            int taskbar = full.Bottom - work.Bottom;
+            int y = taskbar > 0 ? work.Bottom + (taskbar - Height) / 2 : full.Bottom - Height - 4;
+            y = Math.Max(full.Top, Math.Min(y, full.Bottom - Height));
+            Location = new Point(full.Left + (full.Width - Width) / 2, y);
             if (!Visible) Show();
             timer.Stop(); timer.Start();
         }
