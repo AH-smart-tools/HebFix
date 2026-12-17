@@ -37,7 +37,7 @@ header p{font-size:19px;color:#d6e2ff;margin:0 0 28px;max-width:34em}
 .bar b{width:11px;height:11px;border-radius:50%;background:#c4ccd9}
 .doc{padding:44px 28px 110px;font-size:21px;min-height:270px}
 .demo p{color:#10223a;max-width:none;font-size:21px;margin:0 0 14px}.demo .cap{font-size:13px;color:#6a7890;margin:-8px 0 16px}.arrow{margin:0 .3em}
-.typed{font-family:Consolas,monospace;direction:ltr;unicode-bidi:isolate;color:#b23;text-decoration:line-through;font-size:17px}
+.typed{color:#b23;text-decoration:line-through;font-size:17px}
 .arrow{color:#7a8699;font-size:15px}
 .ok{background:#fff1c9;border-radius:5px;padding:0 4px}
 .sug{position:absolute;inset-inline:0;bottom:16px;margin:auto;width:max-content;max-width:92%;display:flex;gap:4px;padding:6px;border-radius:12px;background:#1b2436e6;color:#fff;font-size:17px;box-shadow:0 10px 24px #0005}
@@ -52,7 +52,7 @@ h2{font-size:clamp(28px,3.6vw,40px);line-height:1.1;margin:0 0 12px}
 .f h3{margin:0 0 6px;font-size:20px}
 .f p{margin:0 0 12px;color:var(--mute);font-size:16px}
 .ex{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:16px}
-.ex code{font-family:Consolas,monospace;background:var(--bg);border-radius:6px;padding:1px 7px}
+.ex code{font-family:inherit;background:var(--bg);border-radius:6px;padding:1px 7px}
 .ex em{font-style:normal;color:var(--mute)}
 .ex strong{font-weight:500;background:var(--bg);border-radius:6px;padding:1px 7px;color:var(--blue)}
 .priv{background:var(--deep);color:#fff}
@@ -82,7 +82,7 @@ footer .w{display:flex;flex-wrap:wrap;gap:10px 24px;justify-content:space-betwee
 <header><div class="w">
   <div>
     <h1>הקלדת בטעות באנגלית? HebFix כבר תיקן.</h1>
-    <p>כלי קטן ל-Windows שמזהה עברית שהוקלדה כשהמקלדת על אנגלית, מתקן אותה ומעביר את המקלדת לעברית. הוא גם מתקן Caps Lock שנלחץ בטעות ושגיאות כתיב, הכול על המחשב שלך.</p>
+    <p>כלי קטן ל-Windows שמזהה עברית שהוקלדה כשהמקלדת על אנגלית, מתקן אותה ומעביר את המקלדת לעברית. הוא גם מתקן Caps Lock שנלחץ בטעות, שגיאות כתיב ומילים שהתבלבלו כמו עם/אם ולא/לו, הכול על המחשב שלך.</p>
     <a class="btn b1" href="https://github.com/AH-smart-tools/HebFix/releases">להורדה מ-GitHub</a><a class="btn b2" href="#features">מה הוא עושה</a>
     <div class="tags"><span>חינם וקוד פתוח</span><span>עובד בלי אינטרנט</span><span>בלי הרשאות מנהל</span></div>
   </div>
@@ -90,7 +90,7 @@ footer .w{display:flex;flex-wrap:wrap;gap:10px 24px;justify-content:space-betwee
     <div class="bar"><b></b><b></b><b></b></div>
     <div class="toast">תוקן: akuo ← שלום</div>
     <div class="doc">
-      <p class="line"><span class="typed">akuo</span><span class="arrow">←</span><span class="ok">שלום</span>, מה נשמע?</p>
+      <p class="line"><span class="typed" dir="ltr">akuo</span><span class="arrow">←</span><span class="ok">שלום</span>, מה נשמע?</p>
       <p class="cap">המקלדת הייתה על אנגלית. המילה תוקנה והמקלדת עברה לעברית.</p>
       <p class="line">אני מגיע <span class="typed">ביחד אם</span><span class="arrow">←</span><span class="ok">ביחד עם</span> אבא</p>
       <p class="line">צריך <span class="typed">להביר</span><span class="arrow">←</span><span class="ok">להביא</span> את</p>
