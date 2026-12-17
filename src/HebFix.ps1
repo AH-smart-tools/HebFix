@@ -884,50 +884,162 @@ public static class App {
     static ToastForm toast;
     static ToolStripMenuItem notifyItem;
 
+    // הודעה צפה עם פינות מעוגלות ו-✓ מונפש. חלון שכבה עם שקיפות לכל פיקסל (UpdateLayeredWindow),
+    // כך שהקצוות והטקסט חלקים, וההיעלמות ההדרגתית לא מטשטשת את הטקסט
+    [StructLayout(LayoutKind.Sequential, Pack = 1)] struct BLENDFUNCTION { public byte op, flags, alpha, format; }
+    [DllImport("user32.dll")] static extern bool UpdateLayeredWindow(IntPtr h, IntPtr dst, ref Point pt, ref Size sz, IntPtr src, ref Point srcPt, int key, ref BLENDFUNCTION blend, int flags);
+    [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
+    [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
+    [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
+    [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
+    [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc, IntPtr obj);
+    [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr obj);
+
+    // ציור ההודעה, בנפרד מהחלון (אפשר לבדוק אותו בלי מסך)
+    public class ToastArt {
+        static readonly Color Fill = Color.FromArgb(0, 102, 204);
+        const string Hint = "Ctrl+Shift+Space לביטול";
+        readonly string[] lines;
+        readonly Font main, small;
+        readonly int textW, lineH, smallH, icon;
+        public readonly Size Size;
+        public ToastArt(string msg) {
+            lines = msg.Split('\n');
+            main = BarForm.BarFont(11.5f); small = BarForm.BarFont(9f);
+            using (var bmp = new Bitmap(1, 1)) using (var g = Graphics.FromImage(bmp)) {
+                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+                foreach (string l in lines) textW = Math.Max(textW, (int)Math.Ceiling(g.MeasureString(l, main).Width));
+                textW = Math.Max(textW, (int)Math.Ceiling(g.MeasureString(Hint, small).Width));
+                lineH = (int)Math.Ceiling(main.GetHeight(g)); smallH = (int)Math.Ceiling(small.GetHeight(g));
+            }
+            icon = S(26);
+            Size = new Size(S(16) + icon + S(12) + textW + S(18), Math.Max(icon + S(20), lines.Length * lineH + smallH + S(20)));
+        }
+        static System.Drawing.Drawing2D.GraphicsPath Round(RectangleF r, float rad) {
+            var p = new System.Drawing.Drawing2D.GraphicsPath();
+            float d = rad * 2;
+            p.AddArc(r.X, r.Y, d, d, 180, 90); p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+            p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90); p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+            p.CloseFigure();
+            return p;
+        }
+        static double Ease(double x) { return 1 - Math.Pow(1 - x, 3); }
+        static double Dist(PointF a, PointF b) { return Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y)); }
+        static PointF Lerp(PointF a, PointF b, double f) { return new PointF((float)(a.X + (b.X - a.X) * f), (float)(a.Y + (b.Y - a.Y) * f)); }
+
+        // check: 0..1 התקדמות ההנפשה של ה-✓
+        public Bitmap Draw(double check) {
+            var bmp = new Bitmap(Size.Width, Size.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            using (var g = Graphics.FromImage(bmp)) {
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+                g.Clear(Color.Transparent);
+                using (var path = Round(new RectangleF(0.5f, 0.5f, Size.Width - 1, Size.Height - 1), S(12)))
+                using (var b = new SolidBrush(Fill)) g.FillPath(b, path);
+
+                // ✓ בעיגול מימין: העיגול גדל, ואז הסימן נמתח
+                float cx = Size.Width - S(16) - icon / 2f, cy = Size.Height / 2f;
+                double grow = Ease(Math.Min(1.0, check / 0.45));
+                float r = (float)(icon / 2.0 * (0.6 + 0.4 * grow));
+                using (var b = new SolidBrush(Color.FromArgb((int)(255 * grow), 255, 255, 255)))
+                    g.FillEllipse(b, cx - r, cy - r, r * 2, r * 2);
+                double stroke = Ease(Math.Max(0, (check - 0.35) / 0.65));
+                if (stroke > 0) {
+                    PointF a = new PointF(cx - icon * 0.22f, cy + icon * 0.02f), m = new PointF(cx - icon * 0.06f, cy + icon * 0.17f),
+                           e = new PointF(cx + icon * 0.23f, cy - icon * 0.15f);
+                    double l1 = Dist(a, m), l2 = Dist(m, e), want = stroke * (l1 + l2);
+                    using (var pen = new Pen(Fill, S(3))) {
+                        pen.StartCap = System.Drawing.Drawing2D.LineCap.Round; pen.EndCap = System.Drawing.Drawing2D.LineCap.Round;
+                        pen.LineJoin = System.Drawing.Drawing2D.LineJoin.Round;
+                        if (want <= l1) g.DrawLine(pen, a, Lerp(a, m, want / l1));
+                        else g.DrawLines(pen, new[] { a, m, Lerp(m, e, (want - l1) / l2) });
+                    }
+                }
+
+                // טקסט מיושר לימין, משמאל לסימן
+                using (var sf = new StringFormat(StringFormatFlags.DirectionRightToLeft | StringFormatFlags.NoWrap)) {
+                    float right = Size.Width - S(16) - icon - S(12);
+                    float y = (Size.Height - (lines.Length * lineH + smallH)) / 2f;
+                    foreach (string l in lines) {
+                        g.DrawString(l, main, Brushes.White, new RectangleF(right - textW, y, textW, lineH), sf); y += lineH;
+                    }
+                    using (var dim = new SolidBrush(Color.FromArgb(205, 225, 245)))
+                        g.DrawString(Hint, small, dim, new RectangleF(right - textW, y, textW, smallH), sf);
+                }
+            }
+            return bmp;
+        }
+    }
+
     class ToastForm : Form {
-        readonly Label text;
-        readonly System.Windows.Forms.Timer timer, fade;
+        const int ShowMs = 3500, CheckMs = 450, FadeMs = 500;
+        readonly System.Windows.Forms.Timer tick;
+        readonly Stopwatch clock = new Stopwatch();
+        ToastArt art;
+        Point pos;
+
         public ToastForm() {
             FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual;
-            BackColor = Color.FromArgb(0, 102, 204);
-            // אותו גופן כמו בחלון ההצעות, גדול וברור יותר
-            Font f = BarForm.BarFont(11f);
-            text = new Label { Dock = DockStyle.Fill, ForeColor = Color.White, Font = f, UseCompatibleTextRendering = BarForm.HasFont,
-                               TextAlign = ContentAlignment.MiddleCenter, RightToLeft = RightToLeft.Yes };
-            Controls.Add(text);
-            // 3.5 שניות, ואז נעלם בהדרגה בחצי שנייה
-            timer = new System.Windows.Forms.Timer { Interval = 3500 };
-            fade = new System.Windows.Forms.Timer { Interval = 40 };
-            timer.Tick += delegate { timer.Stop(); fade.Start(); };
-            fade.Tick += delegate {
-                if (Opacity > 0.1) { Opacity -= 0.08; return; }
-                fade.Stop(); Hide(); Opacity = 1;
-            };
-            text.Click += delegate { timer.Stop(); fade.Stop(); Hide(); Opacity = 1; };
+            tick = new System.Windows.Forms.Timer { Interval = 16 };
+            tick.Tick += delegate { Frame(); };
+            MouseDown += delegate { Stop(); };
         }
-        // לא לוקח פוקוס מהחלון שבו מקלידים, תמיד מעל, לא בשורת המשימות
         protected override bool ShowWithoutActivation { get { return true; } }
         protected override CreateParams CreateParams {
-            get { var p = base.CreateParams; p.ExStyle |= 0x08000000 | 0x80 | 0x8; return p; } // NOACTIVATE | TOOLWINDOW | TOPMOST
+            // LAYERED | NOACTIVATE | TOOLWINDOW | TOPMOST: לא לוקח פוקוס מהחלון שבו מקלידים
+            get { var p = base.CreateParams; p.ExStyle |= 0x80000 | 0x08000000 | 0x80 | 0x8; return p; }
         }
+        void Stop() { tick.Stop(); clock.Reset(); Hide(); }
+
         public void Pop(string msg, Point caret, bool hasCaret, Rectangle area) {
-            text.Text = msg + "\n" + "Ctrl+Shift+Space לביטול";
-            Size sz = BarForm.HasFont ? text.GetPreferredSize(Size.Empty) : TextRenderer.MeasureText(text.Text, text.Font);
-            Size = new Size(sz.Width + 28, sz.Height + 16);
-            fade.Stop(); Opacity = 1;
+            art = new ToastArt(msg);
+            Size size = art.Size;
             int x, y;
             if (hasCaret) {
-                x = caret.X - Width / 2; y = caret.Y + 8;
-                if (y + Height > area.Bottom) y = caret.Y - Height - 32;
+                x = caret.X - size.Width / 2; y = caret.Y + S(8);
+                if (y + size.Height > area.Bottom) y = caret.Y - size.Height - S(32);
             } else {
-                x = area.Right - Width - 16; y = area.Bottom - Height - 16;
+                x = area.Right - size.Width - S(16); y = area.Bottom - size.Height - S(16);
             }
-            x = Math.Max(area.Left, Math.Min(x, area.Right - Width));
-            y = Math.Max(area.Top, Math.Min(y, area.Bottom - Height));
-            Location = new Point(x, y);
+            x = Math.Max(area.Left, Math.Min(x, area.Right - size.Width));
+            y = Math.Max(area.Top, Math.Min(y, area.Bottom - size.Height));
+            pos = new Point(x, y);
+            Bounds = new Rectangle(pos, size);
             if (!Visible) Show();
-            timer.Stop(); timer.Start();
+            clock.Restart();
+            Frame();
+            tick.Start();
         }
+
+        void Frame() {
+            long t = clock.ElapsedMilliseconds;
+            if (art == null || t >= ShowMs + FadeMs) { Stop(); return; }
+            double check = Math.Min(1.0, t / (double)CheckMs);
+            double alpha = t <= ShowMs ? 1.0 : 1.0 - (t - ShowMs) / (double)FadeMs;
+            alpha = Math.Min(alpha, Math.Min(1.0, t / 150.0)); // הופעה מהירה
+            using (Bitmap bmp = art.Draw(check)) Push(bmp, (byte)Math.Round(245 * alpha));
+        }
+
+        void Push(Bitmap bmp, byte alpha) {
+            IntPtr screen = GetDC(IntPtr.Zero), mem = CreateCompatibleDC(screen), hbmp = IntPtr.Zero, old = IntPtr.Zero;
+            try {
+                hbmp = bmp.GetHbitmap(Color.FromArgb(0));
+                old = SelectObject(mem, hbmp);
+                var blend = new BLENDFUNCTION { op = 0, flags = 0, alpha = alpha, format = 1 }; // AC_SRC_OVER, AC_SRC_ALPHA
+                Point src = Point.Empty, p = pos; Size s = art.Size;
+                UpdateLayeredWindow(Handle, screen, ref p, ref s, mem, ref src, 0, ref blend, 2); // ULW_ALPHA
+            } finally {
+                if (old != IntPtr.Zero) SelectObject(mem, old);
+                if (hbmp != IntPtr.Zero) DeleteObject(hbmp);
+                DeleteDC(mem); ReleaseDC(IntPtr.Zero, screen);
+            }
+        }
+    }
+
+    // תמונה של ההודעה לבדיקה (build/preview)
+    public static void SaveToastPreview(string msg, double check, string path, string fontFile) {
+        fontPath = fontFile;
+        using (var b = new ToastArt(msg).Draw(check)) b.Save(path, System.Drawing.Imaging.ImageFormat.Png);
     }
 
     static void Notify(string msg) {
@@ -1010,7 +1122,7 @@ public static class App {
             FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual;
             BackColor = Back; Opacity = Faded; TopMost = true;
             panel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, WrapContents = false,
-                                          Padding = new Padding(6), BackColor = Back };
+                                          Padding = new Padding(S(6)), BackColor = Back };
             Controls.Add(panel);
             timer = new System.Windows.Forms.Timer { Interval = 12000 };
             timer.Tick += delegate { timer.Stop(); HideBar(); };
@@ -1035,8 +1147,8 @@ public static class App {
             return family != null ? new Font(family, size) : new Font("Segoe UI", size);
         }
         Label Add(string text, Color fore, float size, Action click) {
-            var lb = new Label { AutoSize = true, Text = text, ForeColor = fore, BackColor = click != null ? Item : Back,
-                                 Font = BarFont(size), UseCompatibleTextRendering = family != null, Padding = new Padding(10, 6, 10, 6), Margin = new Padding(4),
+            var lb = new CrispLabel { AutoSize = true, Text = text, ForeColor = fore, BackColor = click != null ? Item : Back,
+                                 Font = BarFont(size), UseCompatibleTextRendering = true, Padding = new Padding(S(10), S(6), S(10), S(6)), Margin = new Padding(S(4)),
                                  RightToLeft = RightToLeft.Yes };
             if (click != null) {
                 lb.Cursor = Cursors.Hand;
@@ -1167,7 +1279,21 @@ public static class App {
         }
     }
 
+    // ---------- טקסט חד ----------
+    // התהליך מסמן את עצמו כמודע ל-DPI, כדי ש-Windows לא ימתח את החלונות שלו (מתיחה = טקסט מטושטש במסכים עם הגדלה)
+    [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+    static float dpiScale = 1f;
+    static int S(int px) { return (int)Math.Round(px * dpiScale); }
+    // החלונות השקופים לא תומכים ב-ClearType: החלקת קצוות רגילה (אפור) נראית חדה ונקייה
+    class CrispLabel : Label {
+        protected override void OnPaint(PaintEventArgs e) {
+            e.Graphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+            base.OnPaint(e);
+        }
+    }
+
     public static void Run(string dir, int minL, bool rev, string[] excl) {
+        try { SetProcessDPIAware(); using (var g = Graphics.FromHwnd(IntPtr.Zero)) dpiScale = g.DpiX / 96f; } catch { }
         bool created;
         using (var mutex = new Mutex(true, "Local\\HebFix_SingleInstance", out created)) {
             if (!created) { MessageBox.Show("HebFix כבר פועל.", "HebFix"); return; }
