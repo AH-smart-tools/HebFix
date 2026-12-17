@@ -102,13 +102,22 @@ $tripleCases = @(
     # other sound-alike pairs (כל/קל, אין/עין, עליו/אליו...)
     @('יותר', 'כל', 'לי', 'קל לי'), @('זה', 'קל', 'מאוד', '-'), @('אני', 'אין', 'לי', '-'), @('אני', 'לא', 'רואה', '-'),
     # swapped neighbouring letters; את can be עת or תא
-    @('לסגור', 'תא', 'הדלת', 'את הדלת'), @('הוא', 'את', 'הספר', '-'), @('הלכתי', 'לתוך', 'תא', '-')
+    @('לסגור', 'תא', 'הדלת', 'את הדלת'), @('הוא', 'את', 'הספר', '-'), @('הלכתי', 'לתוך', 'תא', '-'),
+    # talking about the words themselves: never turn "אם ועם" into "עם ועם"
+    @('', 'אם', 'ועם', '-'), @('', 'עם', 'ואם', '-'), @('', 'לא', 'ולו', '-'), @('', 'עם', 'או', '-'), @('או', 'אם', 'ועם', '-')
 )
 foreach ($c in $tripleCases) {
     $pp = if ($c[0]) { $c[0] } else { $null }
     $got = [HebFixNS.App]::SimulateTriple($pp, $c[1], $c[2], ' ')
     if ($got -ne $c[3]) { Write-Host "FAIL pairs $($c[0]) $($c[1]) $($c[2]) -> $got (expected $($c[3]))"; $failed++ }
 }
+# Punctuation after a word ends it (תסכורת: -> תזכורת:): Shift+; Shift+9/0 [ ] ; and the old ones
+foreach ($k in @(@(0xBA, $true), @(0x39, $true), @(0x30, $true), @(0xDB, $false), @(0xDD, $false), @(0xC0, $false), @(0xBF, $false), @(0xDE, $true), @(0x31, $true))) {
+    if (-not [HebFixNS.App]::IsTerminatorForTest($k[0], $k[1])) { Write-Host "FAIL word end key $($k[0])"; $failed++ }
+}
+# Hebrew letters on punctuation keys are not word ends: ף ת ץ
+foreach ($k in @(0xBA, 0xBC, 0xBE)) { if ([HebFixNS.App]::IsTerminatorForTest($k, $false)) { Write-Host "FAIL letter key $k ends word"; $failed++ } }
+if (([HebFixNS.App]::SimulateHeb('תסכורת', 2)) -ne 'spell:תזכורת') { Write-Host 'FAIL תסכורת'; $failed++ }
 # Auto-correct off: nothing is changed, but the suggestions are still offered
 [HebFixNS.App]::SetAutoFixForTest($false)
 if (([HebFixNS.App]::SimulateHeb('תעות', 2)) -ne '-') { Write-Host 'FAIL autofix off: word was changed'; $failed++ }

@@ -136,8 +136,11 @@ public static class App {
             || (vk >= 0xBA && vk <= 0xC0) || (vk >= 0xDB && vk <= 0xDF) || vk == 0xE2;
     }
     static bool IsTerminator(int vk, bool shift) {
-        return vk == 0x20 || vk == 0x0D || vk == 0x09 || vk == 0xDE || vk == 0xBF || (vk == 0x31 && shift);
+        if (vk == 0x20 || vk == 0x0D || vk == 0x09 || vk == 0xDE || vk == 0xBF || vk == 0xDB || vk == 0xDD || vk == 0xC0) return true;
+        // עם Shift: ! : ( ) < > (בלי Shift אלה אותיות בעברית או ספרות)
+        return shift && (vk == 0x31 || vk == 0xBA || vk == 0x39 || vk == 0x30 || vk == 0xBC || vk == 0xBE);
     }
+    public static bool IsTerminatorForTest(int vk, bool shift) { return IsTerminator(vk, shift); }
     // התו שמקש הסיום מייצר בכל פריסה (null = Enter/Tab)
     static string TermChar(int vk, bool shift, bool heb) {
         switch (vk) {
@@ -145,7 +148,9 @@ public static class App {
             case 0xDE: return shift ? "\"" : (heb ? "," : "'");
             case 0xBF: return shift ? "?" : (heb ? "." : "/");
             case 0x31: return "!";
+            case 0xBA: return ":";
         }
+        // סוגריים וכו': null = המקש עצמו נשלח מחדש (בעברית הסוגריים הפוכים)
         return null;
     }
 
@@ -418,6 +423,8 @@ public static class App {
         // לפי צמדי המילים: המילה הקודמת היא אחת מהמילים שקל להחליף (עם/אם, לא/לו, כל/קל...),
         // ועכשיו רואים גם מה בא אחריה ("יודע אם" אבל "יודע עם מי", "אם חיים לו יגיע" -> "לא יגיע")
         List<string> alts;
+        // מדברים על המילים עצמן: "אם ועם", "לא ולו", "עם או אם". לא נוגעים (אחרת יוצא "עם ועם")
+        if (Confused.TryGetValue(p, out alts) && (c == p || alts.Contains(c) || cur == "או")) return null;
         if (Confused.TryGetValue(prev, out alts) && autoFixOn && cur != "זאת" && !KeepBefore.Contains(p + " " + cur)) {
             // כמה אפשרויות (את: עת או תא): מבין אלה שמכריעות, זו שהכי נפוצה לפני המילה הבאה
             string best = null;
