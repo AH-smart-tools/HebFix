@@ -1295,7 +1295,7 @@ public static class App {
     static void ShowAbout() {
         string page = "https://github.com/" + Repo;
         if (MessageBox.Show("HebFix גרסה " + shownVersion + "\n\nתיקון עברית שהוקלדה באנגלית (ולהפך) ותיקון כתיב. הכל רץ על המחשב שלך.\n\n"
-            + "אתר הכלי: " + page + "\nדיווח על בעיה או הצעה: " + page + "/issues\n\nקוד פתוח ברישיון MIT, מאת AH-smart-tools.\n\nלפתוח את דף דיווח הבעיות?",
+            + "אתר הכלי: https://ah-smart-tools.github.io/HebFix/\nקוד המקור: " + page + "\nדיווח על בעיה או הצעה: " + page + "/issues\n\nקוד פתוח ברישיון MIT, מאת AH-smart-tools.\n\nלפתוח את דף דיווח הבעיות?",
             "אודות HebFix", MessageBoxButtons.YesNo, MessageBoxIcon.Information, MessageBoxDefaultButton.Button2,
             MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign) == DialogResult.Yes)
             try { Process.Start(page + "/issues"); } catch { }
