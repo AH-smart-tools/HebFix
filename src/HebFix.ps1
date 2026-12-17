@@ -186,12 +186,54 @@ public static class App {
     static int Decide(string eng, string heb, bool engLayout, int letters) {
         if (ignore.Contains(eng)) return 0;
         if (engLayout) {
-            if (letters >= minLetters && !EnValid(eng) && Spell.HeOk(heb)) return 1;
+            if (letters < minLetters || TechWord(eng, heb)) return 0;      // ssh, sudo, api נשארים
+            if (!EnValid(eng) && Spell.HeOk(heb) && PlausibleHeb(heb)) return 1;
+            // akh -> שלי: מילה עברית שכיחה מאוד, ובאנגלית זה לא מילה נפוצה (בודק האיות מקבל גם akh)
+            if (eng.Length >= 3 && IsLetters(eng) && !EnCommon.Contains(eng) && Freq(FixFinals(heb)) >= VeryCommonHeb && Spell.HeOk(heb)) return 1;
         } else if (reverse) {
-            if (letters >= Math.Max(minLetters, 3) && !Spell.HeOk(heb) && EnValid(eng)) return 2;
+            if (letters >= Math.Max(minLetters, 3) && EnValid(eng)) {
+                if (FinalInside(heb)) return 2; // אות סופית באמצע: כמעט תמיד פריסה שגויה (כרםצ -> from)
+                // שגיאת כתיב בעברית לא הופכת לאנגלית (אוא -> אבוא ולא tut), אלא אם זו מילה אנגלית נפוצה
+                if (!Spell.HeOk(heb) && ((EnCommon.Contains(eng) && IsLetters(eng)) || !NearHebWord(heb))) return 2;
+            }
         }
         return 0;
     }
+    const int VeryCommonHeb = 50000; // שכיחות (ברשימה) של מילה עברית נפוצה מאוד: שלי, הכל, וזה
+    const int TechKeepFreq = 3000;   // קיצור טכני נשאר, אלא אם בעברית זו מילה שכיחה (nfl = מכך)
+    // פקודות ומונחים טכניים שנכתבים באותיות קטנות (בנוסף לראשי התיבות)
+    static readonly HashSet<string> TechWords = new HashSet<string>((
+        "sudo apt pip yum brew curl wget grep chmod chown bash zsh vim nano sed awk cmd exe dll ping ipconfig " +
+        "localhost admin root wifi linux ubuntu debian docker kubectl regex nginx npx yarn node java js ts py").Split(' '));
+    static bool TechWord(string eng, string heb) {
+        if (eng.Length < 2 || !(Acronyms.Contains(eng) || TechWords.Contains(eng))) return false;
+        if (eng.Length == 2 && !TechWords.Contains(eng)) return false; // cv = בה: שתי אותיות נשארות להמרה רגילה
+        return Freq(FixFinals(heb)) < TechKeepFreq;
+    }
+    // אות סופית שלא בסוף המילה
+    static bool FinalInside(string heb) {
+        for (int i = 0; i < heb.Length - 1; i++) if (Finals.IndexOf(heb[i]) >= 0) return true;
+        return false;
+    }
+    // מחרוזת שנראית כמו סיסמה ולא כמו עברית: גרש אחרי אות שאין בה גרש, או מילה ארוכה שלא מופיעה בשום רשימת שכיחות
+    static bool PlausibleHeb(string heb) {
+        for (int i = 0; i < heb.Length; i++)
+            if (heb[i] == '\'' && (i == 0 || "גזצץת".IndexOf(heb[i - 1]) < 0)) return false;
+        string w = FixFinals(heb.Replace("'", ""));
+        if (freq.Count > 0 && w.Length >= 5 && Freq(w) == 0 && !IsLoan(w)) return false;
+        return true;
+    }
+    // במרחק טעות אחת יש מילה עברית שכיחה (אוא -> או, אבוא)
+    const int NearHebFreq = 1000;
+    static bool NearHebWord(string heb) {
+        foreach (char c in heb) if (!IsHebLetter(c)) return false;
+        if (heb.Length < 3) return false;
+        foreach (Cand c in Candidates(heb)) if (c.Kind != Edit.Final && Freq(c.Word) >= NearHebFreq) return true;
+        return false;
+    }
+    // 1,500 המילים הנפוצות באנגלית (wordfreq, מ-3 אותיות). מילה כזו שהוקלדה בעברית מומרת לאנגלית גם כשהיא דומה למילה עברית
+    const string EnCommonList = "the and for that you with this was are have not but from your all his they one can will just like about out what has when more were who had their there her which time get been would she new people how some also them now other its our than good only after first him into know see two make over think any then could back these want because well said way most much very where even should may here need really did right work year years being day too going before off why made still take got many never those life say world down great through last while best such love man home long look something use same used both every come part state three around between always better find help high little old since another does own things under during game thing give house place school again next each without against end found must show big feel sure team ever family keep might please put money free second someone away left number city days lot name night play until company doing few let real called different having set thought done however getting god government group looking public top women business care start system times week already anything case nothing person today change enough everything full live making point read told yet bad four hard mean once support tell including music power seen states stop water based believe call head men national small took white came far job side though try went yes actually american later less line order party run says service country open season shit thank children everyone general trying united using area black following law makes together war whole car face five kind maybe per president story working course games health hope important least means news within able book early friends information local post thanks video young ago others social talk court fact given guys half hand level mind often single become body coming control death food guy hours office pay problem south true almost fuck history known large lost research room several started taking university win wrong along anyone else girl john matter pretty remember air bit friend hit needs nice playing probably saying understand yeah york class close comes idea international looks past possible wanted cause due happy human members months move question series wait woman ask community data late leave north saw special watch either fucking future light low million morning police short stay taken age buy deal rather reason red report soon third turn whether among check development form further heart minutes myself services yourself act although asked child fire fun living major media phone players art behind building easy gonna market near non plan political quite six talking west works according available education final former front kids list ready sometimes son street bring college current example experience heard london meet program type baby chance father march process song study word across action clear gave gets himself month outside self students words board cost cut field held instead main moment mother road seems thinking town wants department energy fight fine force hear issue played points price rest results running shows space summer term wife america beautiful date goes killed land miss project sex shot site strong account especially eyes include june parents period position record similar total above club common died film happened knew lead likely military perfect personal security share won april center county couple dead english happen hold industry inside issues online player private problems return rights sense star test view weeks break british companies event higher hour member middle needed present result sorry takes training wish answer boy design finally girls gold gone guess interest july king learn policy society added alone average bank brought certain church east hands hot longer medical movie original park performance press received role sent themselves tried worked worth areas became bill books cool director exactly giving ground meeting provide questions relationship september sound source usually value evidence follow lives official production rate reading round save stand stuff tax whatever amount blue countries david drive eat fall fast federal feeling felt green league management match model picture size step trust central changes england forward groups hey key mom page paid range review science trade upon various attention brother cannot character chief cup football hate james led looked lower natural october property quality send style vote amazing august blood china complete dog economic hell involved itself language lord november oil related serious stage terms title add article attack born damn decided decision enjoy entire french january kill met perhaps poor release situation technology turned website written choice code considered continue council cover currently door election european events financial foreign hair increase legal lose michael pick race seem seven sign simple simply staff super union walk washington bed began built career changed crazy daily daughter december die difficult figure hospital knows loss modern ones paper parts popular published safe starting systems version voice whose writing army australia earth forget goal huge internet listen okay practice rules sea sir success towards waiting ways access base below created deep followed lol mark missing offer pass professional released risk schools sleep table ten truth ball box build card cases dark district europe george india mine minister note percent piece products recent seeing straight visit wall wanna wrote allowed boys culture etc fans february gives growth included married officer pain paul places respect response river rock shall speak specific standard tonight write album century charge cold create effect eight except eye funny limited moving network peace provided recently required sales spent store student tomorrow track via watching weight addition ahead allow anti association beat brown capital chinese committee conference difference double expect gas island moved normal plans population potential pressure radio russian station text treatment western ass beginning california campaign certainly completely content credit cross described despite female focus husband ice individual interesting join kept leading loved message miles nearly particular previous quickly region reported section sort speed travel consider contact drop fair feet jesus kid link positive sale throughout tour welcome absolutely additional beyond conditions earlier extra forces immediately jobs leaving minute nature numbers quick sell significant studies unless winning agree canada clean computer construction episode favorite income justice levels manager movement photo posted safety san scene sold sounds spend statement sun teams ability announced asking calling coach collection continued costs definitely designed expected friday gun happens heavy includes knowledge particularly search subject train wide wow author centre claim dad developed fear fit generally german global goals gotta hotel interested judge lady leader letter lines material named nobody opportunity plus pre product regular secretary sister stories unit workers annual anymore bar battle brain contract degree families features finished floor france growing hurt image insurance majority meant opening opinion physical pro reach rule seriously sports stupid successful active administration approach australian biggest cancer civil dance defense direction independent master none reasons russia ship stock trump weekend wonder worst africa awesome band beach cash clearly commercial compared effort ended fan fighting imagine impact lack latest learning multiple older operation organization passed pictures protect secret senior spring sunday telling wear activities address analysis anyway bought calls choose christmas color commission competition details direct dream easily finish grand increased indian literally luck marriage names necessary patients resources rich skin speaking supposed sweet thus touch yesterday caught closed congress damage directly disease doctor doubt drink driving established facebook feels fish gay germany glad greater grow largest machine notice overall planning professor programs records reports shown sit trip associated basic captain carry cars crime effective effects explain fully highly holding japan laws male mrs parties plant reality smith spot texas winter worse advice agreement award block broken caused challenge characters christian comment equipment eventually helped holy killing lived lots nation otherwise peter prices primary purpose rates responsible shop showing sick teacher theory uses william agency avoid camera catch cell coast comments drug economy environment executive foot hall mass meaning mission nine officers operations politics pop produced ran saturday status therefore trial truly weather activity app application claims coffee complex condition division evening flight freedom google heat highest interview library located location murder obama offered putting queen seconds showed sitting standing stars walking accept actual appear attempt broke channel distance eating exchange fat fell finding glass learned losing mobile northern opened placed powerful prior protection reached receive religious ride robert royal screen serve signed slow species speech traffic tree types wearing whom wonderful agreed airport animals appears begin benefits bottom cities demand engine everybody famous ideas investment keeping lie notes partner plays raised runs sad solution songs sources southern square stopped structure thomas traditional twice wind worry americans appeared becomes brand bus cent chicago count covered critical digital forced fourth fresh lake mental mentioned missed mostly mouth owner photos previously realize remain scale score separate smart starts surface throw tom totally twitter views wedding acting actions african arms benefit budget click estate failed faith fashion feature fund generation hearing hill jack larger louis metal mid";
+    static readonly HashSet<string> EnCommon = new HashSet<string>(EnCommonList.Split(' '));
 
     // מילה רגילה (בלי Caps Lock): תיקון פריסה, ואם לא היה כזה, תיקון כתיב.
     // מחזיר את התיקון האוטומטי או null. sr = תוצאת בדיקת הכתיב (הצעות לחלון), או null
@@ -216,7 +258,7 @@ public static class App {
     static Dictionary<string, int> freq = new Dictionary<string, int>();
 
     // סוג הטעות, מהסביר לפחות סביר
-    enum Edit { Final, Sound, Adjacent, Transpose, Extra, MissingVowel, Missing }
+    enum Edit { Final, Sound, Adjacent, Sound2, Transpose, Extra, MissingVowel, Missing, ExtraOther }
     class Cand { public string Word; public Edit Kind; public double Score; }
     public class SpellResult {
         public string Fix;        // התיקון האוטומטי, או null
@@ -225,6 +267,8 @@ public static class App {
     }
 
     static readonly string[] SoundGroups = { "כקח", "תט", "אע", "סש" };
+    // דומות בצליל אבל פחות בטוח (עוודה -> עבודה, אחברים -> החברים)
+    static readonly string[] SoundGroups2 = { "בו", "אה" };
     const string Finals = "ךםןףץ", NonFinals = "כמנפצ";
     const string Letters = "אבגדהוזחטיכלמנסעפצקרשת";
     static char Base(char c) { int f = Finals.IndexOf(c); return f >= 0 ? NonFinals[f] : c; }
@@ -297,8 +341,17 @@ public static class App {
     }
 
     // לא מציעים קללות (רשימת השכיחות לקוחה מכתוביות)
-    static readonly string[] RudeParts = { "זיין", "זדיין", "שרמוט", "זונה" };
-    static bool Rude(string w) { foreach (string r in RudeParts) if (w.Contains(r)) return true; return false; }
+    static readonly string[] RudeParts = { "זיין", "זדיין", "שרמוט", "זונה", "סקס", "מזדיי", "כוסית", "כוסאמ" };
+    // מילים שלמות (עם אותיות שימוש): לא כחלק ממילה, כי מאזין ולהזין תקינות
+    static readonly HashSet<string> RudeWords = new HashSet<string> { "זין", "זיון", "זיונים", "שמוק", "מניאק", "חרא", "תחת", "ציצים", "פלוץ" };
+    static bool Rude(string w) {
+        foreach (string r in RudeParts) if (w.Contains(r)) return true;
+        for (int i = 0; i <= 2 && i < w.Length; i++) {
+            if (i > 0 && "ובהלשכמ".IndexOf(w[i - 1]) < 0) break;
+            if (RudeWords.Contains(w.Substring(i))) return true;
+        }
+        return false;
+    }
 
     // כל המילים התקינות במרחק טעות אחת
     static List<Cand> Candidates(string w) {
@@ -322,12 +375,25 @@ public static class App {
             }
         }
         for (int i = 0; i < w.Length; i++) {
+            char c = Base(w[i]);
+            foreach (string g in SoundGroups2) {
+                if (g.IndexOf(c) < 0) continue;
+                foreach (char b in g) if (b != c) add(w.Substring(0, i) + b + w.Substring(i + 1), Edit.Sound2);
+            }
+        }
+        for (int i = 0; i < w.Length; i++) {
             string near;
             if (Near.TryGetValue(w[i], out near)) foreach (char b in near) add(w.Substring(0, i) + b + w.Substring(i + 1), Edit.Adjacent);
         }
         for (int i = 0; i + 1 < w.Length; i++)
             if (w[i] != w[i + 1]) add(w.Substring(0, i) + w[i + 1] + w[i] + w.Substring(i + 2), Edit.Transpose);
-        for (int i = 0; i < w.Length; i++) add(w.Remove(i, 1), Edit.Extra);
+        // אות מיותרת: כפולה, ו/י, או מקש סמוך לשכנה שלה = טעות הקלדה רגילה. אחרת (רזין, קרקוב) זה כנראה שם: רק הצעה
+        for (int i = 0; i < w.Length; i++) {
+            char x = w[i]; string nx;
+            bool typo = x == 'ו' || x == 'י' || (i > 0 && w[i - 1] == x) || (i + 1 < w.Length && w[i + 1] == x) ||
+                (Near.TryGetValue(x, out nx) && ((i > 0 && nx.IndexOf(w[i - 1]) >= 0) || (i + 1 < w.Length && nx.IndexOf(w[i + 1]) >= 0)));
+            add(w.Remove(i, 1), typo ? Edit.Extra : Edit.ExtraOther);
+        }
         for (int i = 0; i <= w.Length; i++)
             foreach (char b in Letters) add(w.Insert(i, b.ToString()), b == 'ו' || b == 'י' ? Edit.MissingVowel : Edit.Missing);
         return list;
@@ -349,6 +415,7 @@ public static class App {
             case Edit.Final: return 4;
             case Edit.Sound: return 2.5;
             case Edit.Adjacent: return 2;
+            case Edit.Sound2: return 2;
             case Edit.Transpose: return 1.5;
             case Edit.MissingVowel: return 1.5;
             case Edit.Extra: return 1;
@@ -388,9 +455,27 @@ public static class App {
         Cand top = cands[0];
         // בטוחים מספיק: המילה שכיחה, או שיש רק אפשרות אחת והיא אות סופית או אות שנשמעת אותו דבר
         bool sure = (freq.Count > 0 && Freq(top.Word) >= AutoFreq) || (cands.Count == 1 && top.Kind <= Edit.Sound);
+        // תיקון אוטומטי רק כשהמילה המובילה עדיפה בבירור על השנייה. אחרת רק הצעה בחלון
+        if (cands.Count > 1 && top.Score - cands[1].Score < NeedMargin(top.Kind)) sure = false;
+        // מילה שבאה אחרי תואר (משפחת, מר, הרב) היא כנראה שם: לא משנים אותה
+        string pv0;
+        if (top.Kind == Edit.ExtraOther || (prev != null && NameTitles.Contains(NoVav(prev, out pv0)))) sure = false;
         if (sure && autoFixOn) r.Fix = top.Word;
         return r;
     }
+
+    // כמה המילה המובילה צריכה לעלות על השנייה בציון (בערך log של יחס הסבירות) כדי לתקן אוטומטית
+    static double NeedMargin(Edit k) {
+        switch (k) {
+            case Edit.Final: return 0;
+            case Edit.Sound: case Edit.Adjacent: case Edit.Extra: return 0.5;
+            case Edit.Missing: return 2;
+        }
+        return 1;
+    }
+    static readonly HashSet<string> NameTitles = new HashSet<string>((
+        "משפחת למשפחת ממשפחת מר למר גברת לגברת הגברת גב אדון האדון הרב לרב הרבנית רבי דוקטור הדוקטור פרופסור " +
+        "השחקן השחקנית הזמר הזמרת הסופר הסופרת שמו שמה קוראים").Split(' '));
 
     // ---------- עם / אם ----------
     // שתי המילים תקינות, ולכן רק צירופים ברורים. ו בתחילת המילה נשמרת (ואם כן, ועם זאת)
@@ -401,6 +486,16 @@ public static class App {
     // המילה הקודמת לפי הנוכחית: "עם כן" -> "אם כן". "אם זאת" רק לפני פסיק ("עם זאת," אבל "אם זאת האמת")
     static readonly Dictionary<string, string> PrevRules = new Dictionary<string, string> {
         { "עם|כן", "אם" }, { "עם|כי", "אם" }, { "עם|ככה", "אם" }, { "אם|זאת,", "עם" }
+    };
+    // "עם" לפני כינוי גוף (עם הוא יבוא) היא כמעט תמיד "אם"
+    static readonly HashSet<string> IfBefore = new HashSet<string>(("הוא היא הם הן אתה את אני אנחנו אתם אתן יש אין").Split(' '));
+    // אחרי פועל של בדיקה: גם "עם זה" (תבדוק עם זה עובד)
+    static readonly HashSet<string> AskVerbs = new HashSet<string>((
+        "תבדוק תבדקי תבדקו לבדוק בדקתי בודק בודקת תברר תבררי לברר בירר ביררתי מעניין שואל שואלת לשאול תשאל תשאלי").Split(' '));
+    // שתי מילים שאחריהן "עם" היא "אם" (תגיד לי עם המייל נשלח)
+    static readonly HashSet<string> AskPhrases = new HashSet<string> {
+        "תגיד לי", "תגידי לי", "תגידו לי", "תודיע לי", "תודיעי לי", "שאלתי אותו", "שאלתי אותה", "שאלתי אותם",
+        "שואל אותך", "לי מושג", "לו מושג", "לא ברור", "לא בטוח", "לא בטוחה", "תבדוק בבקשה"
     };
     static string NoVav(string w, out string vav) {
         vav = w.Length > 2 && w[0] == 'ו' ? "ו" : "";
@@ -413,6 +508,17 @@ public static class App {
         if ((c == "אם" || c == "עם") && CurRules.TryGetValue(p + "|" + c, out rep)) {
             var r = new SpellResult(); r.Options.Add(cv + rep);
             if (autoFixOn) r.Fix = cv + rep;
+            return r;
+        }
+        string ppv, ppn = pp == null ? null : NoVav(pp, out ppv);
+        if (c == "עם" && ppn != null && AskPhrases.Contains(ppn + " " + p)) {
+            var r = new SpellResult(); r.Options.Add(cv + "אם");
+            if (autoFixOn) r.Fix = cv + "אם";
+            return r;
+        }
+        if (p == "עם" && autoFixOn && !ignore.Contains(prev + " " + cur) &&
+            (IfBefore.Contains(cur) || (cur == "זה" && ppn != null && AskVerbs.Contains(ppn)))) {
+            var r = new SpellResult(); r.Fix = cur; r.PrevFix = pv + "אם";
             return r;
         }
         if ((p == "אם" || p == "עם") && autoFixOn &&
@@ -430,6 +536,13 @@ public static class App {
             string best = null;
             foreach (string op in alts)
                 if (PairsDecide(pp, prev, op, cur) && (best == null || PairCount(op, cur) > PairCount(best, cur))) best = op;
+            // גם המילה הנוכחית מתחלפת (אין לא זמן): אם המילה הקודמת כמו שהיא מתאימה לאפשרות השנייה שלה (אין לו),
+            // לא משנים את הקודמת. המילה הבאה תכריע לגבי הנוכחית
+            List<string> curAlts;
+            if (best != null && Confused.TryGetValue(cur, out curAlts) && PairTotal(prev) > 0 && PairTotal(best) > 0) {
+                double keep = PairCount(best, cur) / PairTotal(best);
+                foreach (string a in curAlts) if (8 * PairCount(prev, a) / PairTotal(prev) >= keep) { best = null; break; }
+            }
             if (best != null) {
                 var r = new SpellResult(); r.Fix = cur; r.PrevFix = best;
                 return r;
