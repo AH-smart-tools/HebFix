@@ -555,7 +555,10 @@ public static class App {
             List<string> curAlts;
             if (best != null && Confused.TryGetValue(cur, out curAlts) && PairTotal(prev) > 0 && PairTotal(best) > 0) {
                 double keep = PairCount(best, cur) / PairTotal(best);
-                foreach (string a in curAlts) if (8 * PairCount(prev, a) / PairTotal(prev) >= keep) { best = null; break; }
+                foreach (string a in curAlts) {
+                    double fit = PairCount(prev, a) / PairTotal(prev);
+                    if (fit >= 0.01 && 8 * fit >= keep) { best = null; break; } // "אין לו" צירוף נפוץ, "לו יוכל" לא
+                }
             }
             if (best != null) {
                 var r = new SpellResult(); r.Fix = cur; r.PrevFix = best;
