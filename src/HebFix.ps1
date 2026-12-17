@@ -375,15 +375,26 @@ public static class App {
         return null;
     }
 
+    // שתי רשימות שכיחות: he-freq.txt (כתוביות, ספירות) ו-he-freq-aosp.txt מאותה תיקייה
+    // (מקלדת אנדרואיד המקורית, טקסט כתוב, ציון 0-255 בסקאלה לוגריתמית).
+    // הציון של אנדרואיד מומר לספירה משוערת לפי המילים שבשתי הרשימות, ולכל מילה נשמר הגבוה מבין השניים
+    const double AospBase = 2.861, AospSlope = 0.0358; // log(ספירה) = AospBase + AospSlope * ציון
     public static void LoadFreq(string path) {
-        if (!File.Exists(path)) return;
         var d = new Dictionary<string, int>();
+        ReadFreq(path, d, false);
+        ReadFreq(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path)), "he-freq-aosp.txt"), d, true);
+        freq = d;
+    }
+    static void ReadFreq(string path, Dictionary<string, int> d, bool aosp) {
+        if (!File.Exists(path)) return;
         foreach (string line in File.ReadAllLines(path, Encoding.UTF8)) {
             if (line.Length == 0 || line[0] == '#') continue;
-            int sp = line.IndexOf(' '); int n;
-            if (sp > 0 && int.TryParse(line.Substring(sp + 1), out n)) d[line.Substring(0, sp)] = n;
+            int sp = line.IndexOf(' '); int n, old;
+            if (sp <= 0 || !int.TryParse(line.Substring(sp + 1), out n)) continue;
+            if (aosp) n = (int)Math.Round(Math.Exp(AospBase + AospSlope * n));
+            string w = line.Substring(0, sp);
+            if (!d.TryGetValue(w, out old) || n > old) d[w] = n;
         }
-        freq = d;
     }
 
     // ---------- Caps Lock ----------

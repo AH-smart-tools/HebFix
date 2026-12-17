@@ -14,7 +14,7 @@ Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" |
 
 # העתקת הקבצים
 New-Item -ItemType Directory -Force -Path $dst | Out-Null
-foreach ($f in 'HebFix.ps1', 'he-freq.txt', 'uninstall.ps1', 'uninstall.cmd', 'README.md') {
+foreach ($f in 'HebFix.ps1', 'he-freq.txt', 'he-freq-aosp.txt', 'LICENSE-he-freq-aosp.txt', 'uninstall.ps1', 'uninstall.cmd', 'README.md') {
     Copy-Item -Path (Join-Path $src $f) -Destination $dst -Force
 }
 
