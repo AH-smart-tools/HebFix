@@ -49,6 +49,8 @@ $spellCases = [ordered]@{
     'להביר' = 'spell:להביא'; 'עכשוי' = 'spell:עכשיו'; 'שלומ' = 'spell:שלום'
     # common typo that the Windows spell checker accepts: fixed from a short built-in list
     'שחכתי' = 'spell:שכחתי'; 'שחכנו' = 'spell:שכחנו'
+    # double-yod spelling that Windows rejects but both frequency lists know: kept in the user's style
+    'פרוייקטם' = 'spell:פרוייקטים'; 'פרויקטם' = 'spell:פרויקטים'
     # slang, names, loanwords, laughter: left alone
     'חחח' = '-'; 'וואטסאפ' = '-'; 'פייסבוק' = '-'; 'דשבורד' = '-'; 'טיקטוק' = '-'
     # valid words: left alone

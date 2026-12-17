@@ -255,6 +255,17 @@ public static class App {
 
     static int Freq(string w) { int f; return freq.TryGetValue(w, out f) ? f : 0; }
 
+    // כתיב עם יי או וו כפולים שבודק האיות של Windows לא מכיר (פרוייקטים, אבל פרויקטים תקין):
+    // מקבלים אותו אם הוא נפוץ בשתי רשימות השכיחות, ובלי האות הכפולה הוא מילה תקינה. כך לא מוצעים שמות וסלנג
+    const int VariantFreq = 100;
+    static HashSet<string> inBothLists = new HashSet<string>();
+    static bool CommonVariant(string w) {
+        if (!inBothLists.Contains(w) || Freq(w) < VariantFreq) return false;
+        for (int i = 1; i < w.Length; i++)
+            if (w[i] == w[i - 1] && (w[i] == 'י' || w[i] == 'ו') && Spell.HeOk(w.Remove(i, 1))) return true;
+        return false;
+    }
+
     // לא מציעים קללות (רשימת השכיחות לקוחה מכתוביות)
     static readonly string[] RudeParts = { "זיין", "זדיין", "שרמוט", "זונה" };
     static bool Rude(string w) { foreach (string r in RudeParts) if (w.Contains(r)) return true; return false; }
@@ -269,7 +280,7 @@ public static class App {
             if (n.Length < 2 || !seen.Add(n) || ignore.Contains(n)) return;
             // טעויות שמייצרות הרבה מועמדים: רק מילים מרשימת השכיחות (מהיר, ופחות מילים נדירות)
             if (kind > Edit.Sound && haveFreq && Freq(n) == 0) return;
-            if (!Spell.HeOk(n) || Rude(n)) return; // מילון Windows בלבד: שמות וסלנג מרשימת השכיחות לא מוצעים
+            if (!(Spell.HeOk(n) || CommonVariant(n)) || Rude(n)) return; // מילון Windows: שמות וסלנג מרשימת השכיחות לא מוצעים
             list.Add(new Cand { Word = n, Kind = kind });
         };
         add(w, Edit.Final); // אות סופית באמצע מילה, או רגילה בסוף
@@ -480,11 +491,12 @@ public static class App {
     const double AospBase = 2.861, AospSlope = 0.0358; // log(ספירה) = AospBase + AospSlope * ציון
     public static void LoadFreq(string path) {
         var d = new Dictionary<string, int>();
-        ReadFreq(path, d, false);
-        ReadFreq(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path)), "he-freq-aosp.txt"), d, true);
-        freq = d;
+        var both = new HashSet<string>();
+        ReadFreq(path, d, false, null);
+        ReadFreq(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path)), "he-freq-aosp.txt"), d, true, both);
+        freq = d; inBothLists = both;
     }
-    static void ReadFreq(string path, Dictionary<string, int> d, bool aosp) {
+    static void ReadFreq(string path, Dictionary<string, int> d, bool aosp, HashSet<string> both) {
         if (!File.Exists(path)) return;
         foreach (string line in File.ReadAllLines(path, Encoding.UTF8)) {
             if (line.Length == 0 || line[0] == '#') continue;
@@ -492,7 +504,9 @@ public static class App {
             if (sp <= 0 || !int.TryParse(line.Substring(sp + 1), out n)) continue;
             if (aosp) n = (int)Math.Round(Math.Exp(AospBase + AospSlope * n));
             string w = line.Substring(0, sp);
-            if (!d.TryGetValue(w, out old) || n > old) d[w] = n;
+            bool had = d.TryGetValue(w, out old);
+            if (had && both != null) both.Add(w); // גם בכתוביות וגם באנדרואיד
+            if (!had || n > old) d[w] = n;
         }
     }
 
