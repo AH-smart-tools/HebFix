@@ -1337,28 +1337,38 @@ public static class App {
         SaveSettings();
         if (on) CheckForUpdate();
     }
-    static void CheckForUpdate() {
-        if (updatesOn != 1 || updBusy || appVersion == null) return;
-        if (DateTime.UtcNow.Ticks - lastCheck < TimeSpan.TicksPerHour * 160) return; // כמעט שבוע, כדי שלא תידחה ביום בכל פעם
+    static void CheckForUpdate() { CheckForUpdate(false); }
+    // manual = לחיצה על "בדוק עדכונים עכשיו": נחשב כהסכמה, בודק מיד, וגם מדווח כשאין עדכון או כשנכשל
+    static void CheckForUpdate(bool manual) {
+        if (updBusy || appVersion == null) return;
+        if (!manual) {
+            if (updatesOn != 1) return;
+            if (DateTime.UtcNow.Ticks - lastCheck < TimeSpan.TicksPerHour * 160) return; // כמעט שבוע, כדי שלא תידחה ביום בכל פעם
+        }
         lastCheck = DateTime.UtcNow.Ticks; SaveSettings(); // גם אם נכשל: הניסיון הבא בעוד שבוע
         updBusy = true;
         string cur = appVersion;
         Task.Run(() => {
-            UpdateInfo u = null;
+            UpdateInfo u = null; bool failed = false;
             try {
                 ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
                 var r = (HttpWebRequest)WebRequest.Create("https://api.github.com/repos/" + Repo + "/releases/latest");
                 r.UserAgent = "HebFix"; r.Accept = "application/vnd.github+json"; r.Timeout = 20000;
                 using (var resp = r.GetResponse()) using (var sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
                     u = ParseRelease(sr.ReadToEnd(), cur);
-            } catch { }
+            } catch { failed = true; }
             ui.BeginInvoke(new Action(() => {
                 updBusy = false;
-                if (u == null) return;
+                if (u == null) {
+                    if (manual) MessageBox.Show(failed ? "לא הצלחתי לבדוק עדכונים עכשיו. בדוק חיבור לאינטרנט ונסה שוב." : "אתה בגרסה האחרונה (" + cur + ").",
+                        "HebFix", MessageBoxButtons.OK, MessageBoxIcon.Information, MessageBoxDefaultButton.Button1, MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
+                    return;
+                }
                 upd = u;
                 installItem.Text = "התקן עדכון לגרסה " + u.Version;
                 installItem.Visible = true;
                 updBalloon = true;
+                if (manual) { InstallUpdate(); return; }
                 tray.ShowBalloonTip(10000, "HebFix", "גרסה " + u.Version + " זמינה. לחיצה כאן מתקינה אותה.", ToolTipIcon.Info);
             }));
         });
@@ -1493,6 +1503,7 @@ public static class App {
             updatesItem = new ToolStripMenuItem("בדיקת עדכונים פעם בשבוע", null, delegate { SetUpdates(updatesOn != 1); });
             updatesItem.Checked = updatesOn == 1;
             if (appVersion != null) menu.Items.Add(updatesItem);
+            if (appVersion != null) menu.Items.Add(new ToolStripMenuItem("בדוק עדכונים עכשיו", null, delegate { CheckForUpdate(true); }));
             installItem = new ToolStripMenuItem("התקן עדכון", null, delegate { InstallUpdate(); });
             installItem.Font = new Font(installItem.Font, FontStyle.Bold);
             installItem.Visible = false;
