@@ -1291,6 +1291,15 @@ public static class App {
         if (a.Success) { u.Sha256 = a.Groups[1].Value; u.Url = a.Groups[2].Value; }
         return u;
     }
+    static string shownVersion;
+    static void ShowAbout() {
+        string page = "https://github.com/" + Repo;
+        if (MessageBox.Show("HebFix גרסה " + shownVersion + "\n\nתיקון עברית שהוקלדה באנגלית (ולהפך) ותיקון כתיב. הכל רץ על המחשב שלך.\n\n"
+            + "אתר הכלי: " + page + "\nדיווח על בעיה או הצעה: " + page + "/issues\n\nקוד פתוח ברישיון MIT, מאת AH-smart-tools.\n\nלפתוח את דף דיווח הבעיות?",
+            "אודות HebFix", MessageBoxButtons.YesNo, MessageBoxIcon.Information, MessageBoxDefaultButton.Button2,
+            MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign) == DialogResult.Yes)
+            try { Process.Start(page + "/issues"); } catch { }
+    }
     static void SetUpdates(bool on) {
         updatesOn = on ? 1 : 0;
         if (updatesItem != null) updatesItem.Checked = on;
@@ -1423,6 +1432,7 @@ public static class App {
 
     public static void Run(string dir, int minL, bool rev, string[] excl) { Run(dir, minL, rev, excl, null); }
     public static void Run(string dir, int minL, bool rev, string[] excl, string version) {
+        shownVersion = version != null && version.IndexOf("__") < 0 ? version : "פיתוח";
         Version vv; if (TryVer(version, out vv) && version.IndexOf('-') < 0) appVersion = version; // בלי מספר גרסה (הרצה מהקוד, גרסת פיתוח): בלי בדיקת עדכונים
         try { SetProcessDPIAware(); using (var g = Graphics.FromHwnd(IntPtr.Zero)) dpiScale = g.DpiX / 96f; } catch { }
         bool created;
@@ -1458,6 +1468,7 @@ public static class App {
             installItem.Visible = false;
             menu.Items.Insert(0, installItem);
             menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(new ToolStripMenuItem("אודות", null, delegate { ShowAbout(); }));
             menu.Items.Add(new ToolStripMenuItem("יציאה", null, delegate { Application.ExitThread(); }));
             tray = new NotifyIcon(); tray.ContextMenuStrip = menu; tray.Visible = true;
             tray.DoubleClick += delegate { SetPaused(!paused); };
