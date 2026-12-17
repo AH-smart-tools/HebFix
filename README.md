@@ -14,11 +14,13 @@ A small Windows tool that detects Hebrew typed while the keyboard layout is set 
 - `Ctrl+Shift+Space` undoes the last fix (the word is then never fixed again), converts the current or last word, or converts the selected text.
 
 ## Install
-Download the ZIP from [Releases](../../releases), extract it, and run `install.cmd`. No administrator rights are needed.
+Download `HebFix-Setup-<version>.exe` from [Releases](../../releases) and run it. No administrator rights are needed. Installing over the older script version replaces it and keeps its settings.
+
+The older ZIP (PowerShell script) is still attached to releases: extract it and run `install.cmd`.
 
 - **Install location:** `%LOCALAPPDATA%\HebFix`.
 - **Shortcut:** one in the Start menu. The installer does not set up autostart. To start HebFix when you sign in to Windows, right-click the tray icon and choose "Start with Windows". This adds a value under `HKCU\...\CurrentVersion\Run`, and choosing it again removes the value.
-- **Uninstall:** run `uninstall.cmd`. It removes the files, the shortcut and the autostart value.
+- **Uninstall:** Settings > Apps > HebFix > Uninstall (for the ZIP version: `uninstall.cmd`). It removes the files, the shortcut and the autostart value.
 
 ## Privacy and security
 - **No network access.** HebFix never sends or receives data over the network. The code contains no network calls.
@@ -36,13 +38,16 @@ Free code signing provided by [SignPath.io](https://about.signpath.io), certific
 - **Committers and reviewers:** [members of the AH-smart-tools organization](https://github.com/orgs/AH-smart-tools/people)
 - **Approvers:** [owners of the AH-smart-tools organization](https://github.com/orgs/AH-smart-tools/people?query=role%3Aowner)
 
-Release packages are built from this repository by GitHub Actions ([.github/workflows/build.yml](.github/workflows/build.yml)). Every signing request is approved manually by an approver.
+Release packages are built from this repository by GitHub Actions ([.github/workflows/build.yml](.github/workflows/build.yml)). `HebFix.exe` and the installer are signed through SignPath only for release tags, and every signing request is approved manually by an approver. Setup details: [docs/signing.md](docs/signing.md).
 
 ## Build
 ```powershell
 powershell -NoProfile -STA -ExecutionPolicy Bypass -File build/test.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File build/package.ps1 -Version 1.0.0
+powershell -NoProfile -ExecutionPolicy Bypass -File build/package.ps1 -Version 1.0.0     # ZIP (script version)
+powershell -NoProfile -ExecutionPolicy Bypass -File build/build-exe.ps1 -Version 1.0.0   # out/exe/HebFix.exe
+powershell -NoProfile -ExecutionPolicy Bypass -File build/build-setup.ps1 -Version 1.0.0 # out/setup/HebFix-Setup-1.0.0.exe (needs Inno Setup 6)
 ```
+`HebFix.exe` is compiled from the same C# code that `HebFix.ps1` loads, with the .NET Framework compiler built into Windows. The settings at the top of `HebFix.ps1` are copied into it at build time.
 
 ## License
 [MIT](LICENSE)

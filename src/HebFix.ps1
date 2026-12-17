@@ -636,6 +636,7 @@ public static class App {
     // ---------- הפעלה עם Windows (רק לפי בחירת המשתמש) ----------
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     static string runCmd;
+    public static string LaunchCommand; // HebFix.exe: the command that starts it, for "Start with Windows"
     static ToolStripMenuItem autoItem;
 
     static bool AutoStartEnabled() {
@@ -688,7 +689,7 @@ public static class App {
             var menu = new ContextMenuStrip();
             pauseItem = new ToolStripMenuItem("השהה", null, delegate { SetPaused(!paused); });
             menu.Items.Add(pauseItem);
-            runCmd = "\"" + Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe") + "\" -NoProfile -STA -ExecutionPolicy RemoteSigned -WindowStyle Hidden -File \"" + Path.Combine(dir, "HebFix.ps1") + "\"";
+            runCmd = LaunchCommand != null ? LaunchCommand : "\"" + Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe") + "\" -NoProfile -STA -ExecutionPolicy RemoteSigned -WindowStyle Hidden -File \"" + Path.Combine(dir, "HebFix.ps1") + "\"";
             autoItem = new ToolStripMenuItem("הפעל עם Windows", null, delegate { SetAutoStart(!autoItem.Checked); });
             autoItem.Checked = AutoStartEnabled();
             menu.Items.Add(autoItem);
