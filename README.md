@@ -9,6 +9,7 @@ A small Windows tool that detects Hebrew typed while the keyboard layout is set 
 - When the word ends (space, Enter, Tab or punctuation), HebFix checks it with the **Windows built-in spell checkers** (he-IL, en-US). If the word is not valid English but its Hebrew key mapping is a valid Hebrew word, HebFix retypes it in Hebrew and switches the layout.
 - Accidental Caps Lock: `AKUO` becomes `שלום` and `hELLO` becomes `Hello`, and Caps Lock is turned off. Acronyms such as `NASA` are left alone.
 - Caps Lock pressed mid-word: `עכAHU` becomes `עכשיו`. Known acronyms after a Hebrew prefix letter, such as `הAPI` or `בSQL`, are left alone.
+- Sound-alike spelling: a Hebrew word the spell checker rejects, such as `התעקבתי`, is fixed when swapping one sound-alike letter (כ/ק/ח, ת/ט, א/ע, ס/ש) gives exactly one valid word (`התעכבתי`). If no swap or more than one gives a valid word, the word is left alone. On by default; it can be turned off from the tray menu.
 - After every automatic fix, a small notice appears near the cursor for a few seconds without taking focus. It is on by default and can be turned off from the tray menu.
 - `Ctrl+Shift+Space` undoes the last fix (the word is then never fixed again), converts the current or last word, or converts the selected text.
 
@@ -22,7 +23,7 @@ Download the ZIP from [Releases](../../releases), extract it, and run `install.c
 ## Privacy and security
 - **No network access.** HebFix never sends or receives data over the network. The code contains no network calls.
 - **No keystroke logging.** Only the current word is kept in memory, and it is cleared after every word. Nothing you type is written to disk.
-- **Two files on disk.** HebFix writes only `ignore-words.txt`, the list of words whose fix you undid, and `settings.txt`, which stores whether you turned the notice off.
+- **Two files on disk.** HebFix writes only `ignore-words.txt`, the list of words whose fix you undid, and `settings.txt`, which stores whether you turned off the notice or the spelling fix.
 - **Visible and in your control.** A tray icon is always shown. You can pause or exit HebFix from it at any time.
 - **Skipped windows.** Standard Windows password fields and configured password managers are skipped.
 - **No elevation.** System changes are limited to the Start menu shortcut, plus autostart only if you turn it on.

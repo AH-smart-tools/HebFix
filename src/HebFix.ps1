@@ -184,6 +184,45 @@ public static class App {
         return 0;
     }
 
+    // מילה רגילה (בלי Caps Lock): תיקון פריסה, ואם לא היה כזה, תיקון כתיב. מחזיר את התיקון או null
+    static string DecidePlain(string eng, string heb, bool engLayout, int letters, out bool spelled) {
+        spelled = false;
+        int t = Decide(eng, heb, engLayout, letters);
+        if (t != 0) return t == 1 ? heb : eng;
+        if (engLayout || !spellOn || ignore.Contains(eng)) return null;
+        string s = SpellFix(heb);
+        spelled = s != null;
+        return s;
+    }
+
+    // ---------- תיקון כתיב: אותיות שנשמעות אותו דבר ----------
+    // מילה שבודק האיות דוחה: מחליפים אות אחת בתוך קבוצה, ומתקנים רק אם יוצאת בדיוק מילה תקינה אחת
+    static bool spellOn = true;
+    static readonly string[] SoundGroups = { "כקח", "תט", "אע", "סש" };
+    static string SpellFix(string w) {
+        if (w.Length < 3 || ignore.Contains(w)) return null;
+        foreach (char c in w) if (c < 'א' || c > 'ת') return null;
+        for (int i = 2; i < w.Length; i++) if (w[i] == w[i - 1] && w[i] == w[i - 2]) return null; // חחח, ההה
+        if (Spell.HeOk(w)) return null;
+        string found = null;
+        for (int i = 0; i < w.Length; i++) {
+            bool end = i == w.Length - 1;
+            char c = w[i] == 'ך' ? 'כ' : w[i];
+            foreach (string g in SoundGroups) {
+                if (g.IndexOf(c) < 0) continue;
+                foreach (char b0 in g) {
+                    if (b0 == c) continue;
+                    char b = end && b0 == 'כ' ? 'ך' : b0; // בסוף מילה: אות סופית
+                    string n = w.Substring(0, i) + b + w.Substring(i + 1);
+                    if (n == found || !Spell.HeOk(n)) continue;
+                    if (found != null) return null; // יותר מאפשרות אחת: לא נוגעים
+                    found = n;
+                }
+            }
+        }
+        return found;
+    }
+
     // ---------- Caps Lock ----------
     // 0 = מילה רגילה, 1 = הכל עם Caps ובלי Shift (שלום יצא AKUO), 2 = הדפוס hELLO,
     // 4 = Caps Lock נלחץ באמצע המילה, בלי Shift (עכשיו יצא עכAHU), 3 = אחר: לא מתקנים
@@ -385,11 +424,12 @@ public static class App {
         var l = new Last(); l.origHeb = isHeb;
         Func<string> decide;   // מחזיר את המילה המתוקנת, או null
         string manual;         // ההמרה ל-Ctrl+Shift+Space אם לא תוקן אוטומטית
+        bool spelled = false;  // תיקון כתיב (המילה נשארת בעברית)
         if (kind == 0) {
             l.orig = isEng ? eng + tE : heb + tH;
             l.key = eng;
             manual = isEng ? heb : eng;
-            decide = () => Decide(eng, heb, isEng, letters) != 0 ? manual : null;
+            decide = () => DecidePlain(eng, heb, isEng, letters, out spelled);
         } else {
             // Caps Lock: על המסך יש אותיות אנגליות גדולות, ואם Caps עדיין דולק גם תו סיום של אנגלית, גם בפריסה עברית
             string screen = ScreenOf(keys, isHeb);
@@ -406,15 +446,17 @@ public static class App {
             if (task.Wait(400)) fix = task.Result;
         }
         l.auto = fix != null;
+        spelled = spelled && l.auto; // אם הבדיקה לא הסתיימה בזמן, אין תיקון
+        if (spelled) l.key = heb;    // ביטול נכנס לרשימת ההתעלמות כמילה העברית שהוקלדה
         string conv = fix ?? manual;
-        l.convHeb = conv == heb;
+        l.convHeb = spelled || conv == heb;
         l.conv = conv + (l.convHeb ? tH : tE);
         if (tE != null) last = l;
         if (!l.auto) return false;
 
         SwitchLayout(l.convHeb);
         Replace(keys.Length, l.conv, tE == null ? vk : 0, l.caps);
-        string msg = "תוקן ל: " + fix;
+        string msg = (spelled ? "תיקון כתיב: " : "תוקן ל: ") + fix;
         if (l.convHeb != l.origHeb) msg += "\n" + (l.convHeb ? "המקלדת הוחלפה לעברית" : "המקלדת הוחלפה לאנגלית");
         if (l.caps) msg += "\n" + "Caps Lock כובה";
         Notify(msg);
@@ -552,10 +594,20 @@ public static class App {
             } catch { }
         }));
     }
+    static ToolStripMenuItem spellItem;
     static void SetNotify(bool on) {
         notifyOn = on;
         if (notifyItem != null) notifyItem.Checked = on;
-        if (settingsPath != null) { try { File.WriteAllText(settingsPath, "notify=" + (on ? "1" : "0") + Environment.NewLine); } catch { } }
+        SaveSettings();
+    }
+    static void SetSpell(bool on) {
+        spellOn = on;
+        if (spellItem != null) spellItem.Checked = on;
+        SaveSettings();
+    }
+    static void SaveSettings() {
+        if (settingsPath == null) return;
+        try { File.WriteAllText(settingsPath, "notify=" + (notifyOn ? "1" : "0") + Environment.NewLine + "spell=" + (spellOn ? "1" : "0") + Environment.NewLine); } catch { }
     }
 
     // ---------- מגש ----------
@@ -615,7 +667,11 @@ public static class App {
             ignorePath = Path.Combine(dir, "ignore-words.txt");
             if (File.Exists(ignorePath)) foreach (var line in File.ReadAllLines(ignorePath)) { var w = line.Trim(); if (w.Length > 0) ignore.Add(w); } // באותיות גדולות = מילה שהוקלדה עם Caps Lock
             settingsPath = Path.Combine(dir, "settings.txt");
-            if (File.Exists(settingsPath)) foreach (var line in File.ReadAllLines(settingsPath)) if (line.Trim() == "notify=0") notifyOn = false; // כבויה רק אם המשתמש כיבה
+            if (File.Exists(settingsPath)) foreach (var line in File.ReadAllLines(settingsPath)) {
+                // כבויים רק אם המשתמש כיבה
+                if (line.Trim() == "notify=0") notifyOn = false;
+                if (line.Trim() == "spell=0") spellOn = false;
+            }
         }
     }
 
@@ -639,6 +695,9 @@ public static class App {
             notifyItem = new ToolStripMenuItem("הודעה על תיקון", null, delegate { SetNotify(!notifyOn); });
             notifyItem.Checked = notifyOn;
             menu.Items.Add(notifyItem);
+            spellItem = new ToolStripMenuItem("תיקון כתיב (אותיות דומות)", null, delegate { SetSpell(!spellOn); });
+            spellItem.Checked = spellOn;
+            menu.Items.Add(spellItem);
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(new ToolStripMenuItem("יציאה", null, delegate { Application.ExitThread(); }));
             tray = new NotifyIcon(); tray.ContextMenuStrip = menu; tray.Visible = true;
@@ -696,6 +755,17 @@ public static class App {
             keys.Add(CharToVk(e) | (char.IsUpper(c) ? CP : 0));
         }
         return SimKeys(keys.ToArray(), engLayout, screen);
+    }
+    // מילה שהוקלדה בפריסה עברית, כל המסלול של מילה רגילה: תיקון פריסה ואז תיקון כתיב
+    public static string SimulateHeb(string typed, int minL) {
+        if (!Spell.Init()) return "NO SPELL";
+        minLetters = minL;
+        var keys = new List<int>();
+        foreach (char c in typed) keys.Add(CharToVk(HebToEng(c)));
+        int[] k = keys.ToArray();
+        bool spelled;
+        string r = DecidePlain(KeysToEng(k), KeysToHeb(k), false, LetterCount(k), out spelled);
+        return r == null ? "-" : (spelled ? "spell:" : "") + r;
     }
     static string SimKeys(int[] k, bool engLayout, string screen) {
         int kind = CapsKind(k);
