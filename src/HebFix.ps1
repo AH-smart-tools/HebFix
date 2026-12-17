@@ -812,6 +812,7 @@ public static class App {
     // ---------- חלון הצעות חצי שקוף בתחתית המסך ----------
     // לא לוקח פוקוס: לחיצה על הצעה מחליפה את המילה בחלון שבו מקלידים. גם Ctrl+Shift+1..4
     static BarForm bar;
+    static string fontPath;
     static Last barFor;              // המילה שההצעות שייכות לה
     static List<string> barOptions;  // ההצעות, ובמצב אוטומטי בסוף גם המילה המקורית
 
@@ -886,9 +887,18 @@ public static class App {
             if (m.Msg == 0x21) { m.Result = (IntPtr)3; return; } // WM_MOUSEACTIVATE -> MA_NOACTIVATE
             base.WndProc(ref m);
         }
+        // גופן Rubik שמגיע עם הכלי (רישיון OFL), נטען רק לתהליך הזה בלי התקנה ב-Windows. אם חסר: Segoe UI
+        static System.Drawing.Text.PrivateFontCollection fonts;
+        static FontFamily family;
+        static Font BarFont(float size) {
+            if (family == null && fontPath != null && File.Exists(fontPath)) {
+                try { fonts = new System.Drawing.Text.PrivateFontCollection(); fonts.AddFontFile(fontPath); family = fonts.Families[0]; } catch { }
+            }
+            return family != null ? new Font(family, size) : new Font("Segoe UI", size);
+        }
         Label Add(string text, Color fore, float size, Action click) {
             var lb = new Label { AutoSize = true, Text = text, ForeColor = fore, BackColor = click != null ? Item : Back,
-                                 Font = new Font("Segoe UI", size), Padding = new Padding(10, 6, 10, 6), Margin = new Padding(4),
+                                 Font = BarFont(size), UseCompatibleTextRendering = family != null, Padding = new Padding(10, 6, 10, 6), Margin = new Padding(4),
                                  RightToLeft = RightToLeft.Yes };
             if (click != null) {
                 lb.Cursor = Cursors.Hand;
@@ -1006,6 +1016,7 @@ public static class App {
             ignorePath = Path.Combine(dir, "ignore-words.txt");
             if (File.Exists(ignorePath)) foreach (var line in File.ReadAllLines(ignorePath)) { var w = line.Trim(); if (w.Length > 0) ignore.Add(w); } // באותיות גדולות = מילה שהוקלדה עם Caps Lock
             LoadFreq(Path.Combine(dir, "he-freq.txt"));
+            fontPath = Path.Combine(dir, "Rubik-Medium.ttf");
             settingsPath = Path.Combine(dir, "settings.txt");
             if (File.Exists(settingsPath)) foreach (var line in File.ReadAllLines(settingsPath)) {
                 // כבויים רק אם המשתמש כיבה

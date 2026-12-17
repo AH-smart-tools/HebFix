@@ -48,4 +48,4 @@ powershell -NoProfile -ExecutionPolicy Bypass -File build/package.ps1 -Version 1
 ```
 
 ## License
-[MIT](LICENSE). `src/he-freq.txt` is from [FrequencyWords](https://github.com/hermitdave/FrequencyWords) by Hermit Dave (OpenSubtitles 2018), licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), filtered to Hebrew-letter words.
+[MIT](LICENSE). `src/he-freq.txt` is from [FrequencyWords](https://github.com/hermitdave/FrequencyWords) by Hermit Dave (OpenSubtitles 2018), licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), filtered to Hebrew-letter words. `src/Rubik-Medium.ttf` (the suggestions bar font, a static Medium instance of [Rubik](https://github.com/googlefonts/rubik)) is licensed under the [SIL Open Font License 1.1](src/Rubik-OFL.txt); it is loaded only by HebFix and not installed in Windows.
