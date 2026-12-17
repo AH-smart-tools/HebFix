@@ -35,5 +35,23 @@ foreach ($c in $mixedCases) {
     $got = [HebFixNS.App]::SimulateMixed($c[0], $c[1], 2)
     if ($got -ne $c[2]) { Write-Host "FAIL mixed $($c[0]) eng=$($c[1]) -> $got (expected $($c[2]))"; $failed++ }
 }
+# Spelling: a word the spell checker rejects, fixed only when one sound-alike swap gives exactly one valid word
+$spellCases = [ordered]@{
+    'התעקבתי' = 'spell:התעכבתי'; 'קתבתי' = 'spell:כתבתי'; 'אכשיו' = 'spell:עכשיו'; 'טמיד' = 'spell:תמיד'
+    'סאלה' = 'spell:שאלה'; 'רכע' = 'spell:רקע'; 'טלמיד' = 'spell:תלמיד'; 'התכשרתי' = 'spell:התקשרתי'
+    'עחשיו' = 'spell:עכשיו'; 'אדיין' = 'spell:עדיין'; 'ביתחון' = 'spell:ביטחון'
+    # more than one valid word: left alone
+    'תעות' = '-'; 'קלב' = '-'; 'השפקתי' = '-'; 'פשפוס' = '-'; 'מטאים' = '-'
+    # slang, names, loanwords, laughter: left alone
+    'חחח' = '-'; 'וואטסאפ' = '-'; 'פייסבוק' = '-'; 'דשבורד' = '-'; 'קוביד' = '-'; 'טיקטוק' = '-'
+    # valid words: left alone
+    'התעכבתי' = '-'; 'עכשיו' = '-'; 'תמיד' = '-'; 'שאלה' = '-'; 'סבבה' = '-'; 'תכלס' = '-'; 'עם' = '-'; 'אם' = '-'
+    # English typed on the Hebrew layout still goes to English, not to a spelling fix
+    'יקךךם' = 'hello'
+}
+foreach ($k in $spellCases.Keys) {
+    $got = [HebFixNS.App]::SimulateHeb($k, 2)
+    if ($got -ne $spellCases[$k]) { Write-Host "FAIL spell $k -> $got (expected $($spellCases[$k]))"; $failed++ }
+}
 if ($failed) { throw "$failed detection test(s) failed" }
 Write-Host 'Detection tests passed'
