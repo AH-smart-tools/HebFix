@@ -5,6 +5,14 @@ $env:HEBFIX_TEST = '1'
 
 if (-not ('HebFixNS.App' -as [type])) { throw 'HebFix did not compile' }
 Write-Host 'Compiled OK'
+
+# Update check: parse a GitHub "latest release" answer
+$rel = '{"tag_name":"v1.6.0","assets":[{"name":"HebFix-1.6.0.zip","uploader":{"login":"x"},"size":1,"digest":"sha256:' + ('a' * 64) + '","download_count":0,"browser_download_url":"https://github.com/AH-smart-tools/HebFix/releases/download/v1.6.0/HebFix-1.6.0.zip"}]}'
+$u = [HebFixNS.App]::ParseRelease($rel, '1.5.0')
+if (-not $u -or $u.Version -ne '1.6.0' -or $u.Sha256 -ne ('a' * 64) -or $u.Url -notlike '*/v1.6.0/HebFix-1.6.0.zip') { throw 'ParseRelease: newer release not found' }
+if ([HebFixNS.App]::ParseRelease($rel, '1.6.0')) { throw 'ParseRelease: same version reported as newer' }
+if ([HebFixNS.App]::ParseRelease($rel.Replace('github.com/AH-smart-tools', 'evil.example'), '1.5.0').Url) { throw 'ParseRelease: accepted a foreign download URL' }
+Write-Host 'Update check parsing OK'
 [HebFixNS.App]::LoadFreq((Join-Path (Split-Path $PSScriptRoot -Parent) 'src\he-freq.txt'))
 [HebFixNS.App]::LoadPairs((Join-Path (Split-Path $PSScriptRoot -Parent) 'src\he-pairs.txt.gz'))
 

@@ -1,7 +1,7 @@
 ﻿# HebFix __VERSION__
 # HebFix - תיקון אוטומטי של עברית שהוקלדה במקלדת אנגלית (ולהפך)
 # וגם תיקון כתיב בסגנון מקלדת טלפון: תיקון למילה הסבירה ביותר וחלון הצעות בתחתית המסך
-# הכל רץ מקומית: בדיקת האיות של Windows, ללא רשת, ללא כתיבת הקלדות לדיסק.
+# הכל רץ מקומית: בדיקת האיות של Windows, ללא כתיבת הקלדות לדיסק. רשת: רק בדיקת עדכונים יומית, ורק אם המשתמש הסכים.
 #
 # הפעלה:
 #   powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File HebFix.ps1
@@ -25,8 +25,10 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.IO.Compression;
+using System.Net;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -1231,7 +1233,8 @@ public static class App {
     static void SaveSettings() {
         if (settingsPath == null) return;
         try { File.WriteAllText(settingsPath, "notify=" + (notifyOn ? "1" : "0") + Environment.NewLine + "spell=" + (spellOn ? "1" : "0") + Environment.NewLine
-            + "autofix=" + (autoFixOn ? "1" : "0") + Environment.NewLine); } catch { }
+            + "autofix=" + (autoFixOn ? "1" : "0") + Environment.NewLine
+            + (updatesOn < 0 ? "" : "updates=" + updatesOn + Environment.NewLine + "lastcheck=" + lastCheck + Environment.NewLine)); } catch { }
     }
 
     // ---------- מגש ----------
@@ -1255,6 +1258,104 @@ public static class App {
         Icon old = tray.Icon; tray.Icon = MakeIcon(!p); if (old != null) old.Dispose();
         tray.Text = p ? "HebFix - מושהה" : "HebFix - פעיל";
         pauseItem.Text = p ? "הפעל" : "השהה";
+    }
+
+    // ---------- בדיקת עדכונים (רק אם המשתמש הסכים) ----------
+    // פעם ביום: בקשה אחת ל-GitHub על הגרסה האחרונה שפורסמה. שום דבר ממה שמקלידים לא נשלח
+    const string Repo = "AH-smart-tools/HebFix";
+    static string appVersion;
+    static int updatesOn = -1; // -1 = המשתמש עוד לא נשאל
+    static long lastCheck;
+    static ToolStripMenuItem updatesItem, installItem;
+    static System.Windows.Forms.Timer updTimer;
+    static UpdateInfo upd;
+    static bool updBusy, updBalloon;
+
+    public class UpdateInfo { public string Version, Url, Sha256; }
+    static bool TryVer(string s, out Version v) {
+        v = null;
+        if (s == null) return false;
+        int dash = s.IndexOf('-'); if (dash >= 0) s = s.Substring(0, dash);
+        var parts = new List<string>(s.Trim().TrimStart('v').Split('.'));
+        while (parts.Count < 3) parts.Add("0");
+        return Version.TryParse(string.Join(".", parts), out v);
+    }
+    // קורא את התשובה של GitHub (releases/latest). null = אין גרסה חדשה יותר. Url ריק = אין קובץ עם טביעת אצבע
+    public static UpdateInfo ParseRelease(string json, string current) {
+        Version cur, rel;
+        var t = Regex.Match(json, "\"tag_name\"\\s*:\\s*\"(v?[0-9.]+)\"");
+        if (!t.Success || !TryVer(current, out cur) || !TryVer(t.Groups[1].Value, out rel) || rel <= cur) return null;
+        var u = new UpdateInfo(); u.Version = t.Groups[1].Value.TrimStart('v');
+        var a = Regex.Match(json, "\"digest\"\\s*:\\s*\"sha256:([0-9a-f]{64})\"[^{}]*?\"browser_download_url\"\\s*:\\s*\"(https://github\\.com/"
+            + Regex.Escape(Repo) + "/releases/download/[^\"]+\\.zip)\"");
+        if (a.Success) { u.Sha256 = a.Groups[1].Value; u.Url = a.Groups[2].Value; }
+        return u;
+    }
+    static void SetUpdates(bool on) {
+        updatesOn = on ? 1 : 0;
+        if (updatesItem != null) updatesItem.Checked = on;
+        if (on) lastCheck = 0;
+        SaveSettings();
+        if (on) CheckForUpdate();
+    }
+    static void CheckForUpdate() {
+        if (updatesOn != 1 || updBusy || appVersion == null) return;
+        if (DateTime.UtcNow.Ticks - lastCheck < TimeSpan.TicksPerHour * 20) return;
+        lastCheck = DateTime.UtcNow.Ticks; SaveSettings(); // גם אם נכשל: הניסיון הבא מחר
+        updBusy = true;
+        string cur = appVersion;
+        Task.Run(() => {
+            UpdateInfo u = null;
+            try {
+                ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+                var r = (HttpWebRequest)WebRequest.Create("https://api.github.com/repos/" + Repo + "/releases/latest");
+                r.UserAgent = "HebFix"; r.Accept = "application/vnd.github+json"; r.Timeout = 20000;
+                using (var resp = r.GetResponse()) using (var sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                    u = ParseRelease(sr.ReadToEnd(), cur);
+            } catch { }
+            ui.BeginInvoke(new Action(() => {
+                updBusy = false;
+                if (u == null) return;
+                upd = u;
+                installItem.Text = "התקן עדכון לגרסה " + u.Version;
+                installItem.Visible = true;
+                updBalloon = true;
+                tray.ShowBalloonTip(10000, "HebFix", "גרסה " + u.Version + " זמינה. לחיצה כאן מתקינה אותה.", ToolTipIcon.Info);
+            }));
+        });
+    }
+    static void InstallUpdate() {
+        if (upd == null || updBusy) return;
+        if (upd.Url == null) { Process.Start("https://github.com/" + Repo + "/releases/latest"); return; }
+        if (MessageBox.Show("להתקין את HebFix " + upd.Version + "?\nהכלי ייסגר לרגע ויעלה מחדש.", "HebFix", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+        updBusy = true;
+        UpdateInfo u = upd;
+        Task.Run(() => {
+            string err = null;
+            try {
+                string dir = Path.Combine(Path.GetTempPath(), "HebFix-update-" + u.Version);
+                if (Directory.Exists(dir)) Directory.Delete(dir, true);
+                Directory.CreateDirectory(dir);
+                string zip = Path.Combine(dir, "HebFix.zip");
+                ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+                using (var wc = new WebClient()) { wc.Headers.Add("User-Agent", "HebFix"); wc.DownloadFile(u.Url, zip); }
+                string got;
+                using (var h = System.Security.Cryptography.SHA256.Create()) using (var f = File.OpenRead(zip))
+                    got = BitConverter.ToString(h.ComputeHash(f)).Replace("-", "").ToLowerInvariant();
+                if (got != u.Sha256) err = "הקובץ שהורד לא זהה לקובץ שפורסם, ולכן העדכון לא הותקן.";
+                else {
+                    // פריסה והתקנה בתהליך נפרד. install.ps1 סוגר את הגרסה הזו ומפעיל את החדשה
+                    string q = dir.Replace("'", "''");
+                    string cmd = "trap { Add-Type -AssemblyName System.Windows.Forms; [void][Windows.Forms.MessageBox]::Show('העדכון נכשל: ' + $_, 'HebFix'); break }; "
+                        + "$ErrorActionPreference = 'Stop'; Expand-Archive -LiteralPath '" + q + "\\HebFix.zip' -DestinationPath '" + q + "\\x' -Force; & '" + q + "\\x\\HebFix\\install.ps1'";
+                    var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"),
+                        "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command \"" + cmd + "\"");
+                    psi.UseShellExecute = false; psi.CreateNoWindow = true;
+                    Process.Start(psi);
+                }
+            } catch (Exception ex) { err = "העדכון נכשל: " + ex.Message; }
+            ui.BeginInvoke(new Action(() => { updBusy = false; if (err != null) MessageBox.Show(err, "HebFix"); }));
+        });
     }
 
     // ---------- הפעלה עם Windows (רק לפי בחירת המשתמש) ----------
@@ -1300,6 +1401,9 @@ public static class App {
                 if (line.Trim() == "notify=0") notifyOn = false;
                 if (line.Trim() == "spell=0") spellOn = false;
                 if (line.Trim() == "autofix=0") autoFixOn = false;
+                if (line.Trim() == "updates=0") updatesOn = 0;
+                if (line.Trim() == "updates=1") updatesOn = 1;
+                if (line.StartsWith("lastcheck=")) long.TryParse(line.Substring(10).Trim(), out lastCheck);
             }
         }
     }
@@ -1317,7 +1421,9 @@ public static class App {
         }
     }
 
-    public static void Run(string dir, int minL, bool rev, string[] excl) {
+    public static void Run(string dir, int minL, bool rev, string[] excl) { Run(dir, minL, rev, excl, null); }
+    public static void Run(string dir, int minL, bool rev, string[] excl, string version) {
+        Version vv; if (TryVer(version, out vv) && version.IndexOf('-') < 0) appVersion = version; // בלי מספר גרסה (הרצה מהקוד, גרסת פיתוח): בלי בדיקת עדכונים
         try { SetProcessDPIAware(); using (var g = Graphics.FromHwnd(IntPtr.Zero)) dpiScale = g.DpiX / 96f; } catch { }
         bool created;
         using (var mutex = new Mutex(true, "Local\\HebFix_SingleInstance", out created)) {
@@ -1344,10 +1450,19 @@ public static class App {
             autoFixItem = new ToolStripMenuItem("תיקון כתיב אוטומטי (כבוי: רק הצעות)", null, delegate { SetAutoFix(!autoFixOn); });
             autoFixItem.Checked = autoFixOn;
             menu.Items.Add(autoFixItem);
+            updatesItem = new ToolStripMenuItem("בדיקת עדכונים פעם ביום", null, delegate { SetUpdates(updatesOn != 1); });
+            updatesItem.Checked = updatesOn == 1;
+            if (appVersion != null) menu.Items.Add(updatesItem);
+            installItem = new ToolStripMenuItem("התקן עדכון", null, delegate { InstallUpdate(); });
+            installItem.Font = new Font(installItem.Font, FontStyle.Bold);
+            installItem.Visible = false;
+            menu.Items.Insert(0, installItem);
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(new ToolStripMenuItem("יציאה", null, delegate { Application.ExitThread(); }));
             tray = new NotifyIcon(); tray.ContextMenuStrip = menu; tray.Visible = true;
             tray.DoubleClick += delegate { SetPaused(!paused); };
+            tray.BalloonTipClicked += delegate { if (updBalloon) InstallUpdate(); };
+            tray.BalloonTipClosed += delegate { updBalloon = false; };
             SetPaused(false);
 
             kbProc = KbCallback; msProc = MsCallback;
@@ -1362,6 +1477,12 @@ public static class App {
                     if (k != null && (k.GetValue("HebFix") as string) != runCmd) SetAutoStart(true);
                 }
             }
+            if (appVersion != null && updatesOn < 0)
+                SetUpdates(MessageBox.Show("לבדוק פעם ביום אם יצאה גרסה חדשה של HebFix?\n\nנשלחת רק שאלה ל-GitHub על מספר הגרסה האחרונה. שום דבר ממה שמקלידים לא נשלח.\nאפשר לשנות את זה בכל רגע בתפריט של האייקון ליד השעון.",
+                    "HebFix", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes);
+            updTimer = new System.Windows.Forms.Timer(); updTimer.Interval = 90000;
+            updTimer.Tick += delegate { updTimer.Interval = 3600000; CheckForUpdate(); };
+            if (appVersion != null) updTimer.Start();
             tray.ShowBalloonTip(3000, "HebFix", autoItem.Checked
                 ? "פועל. Ctrl+Shift+Space להמרה ידנית."
                 : "פועל. להפעלה אוטומטית עם Windows: לחיצה ימנית על האייקון.", ToolTipIcon.Info);
@@ -1453,4 +1574,4 @@ if ([System.Threading.Thread]::CurrentThread.ApartmentState -ne 'STA') {
 
 Add-Type -TypeDefinition $code -ReferencedAssemblies System.Windows.Forms, System.Drawing -Language CSharp
 if ($env:HEBFIX_TEST) { return }
-[HebFixNS.App]::Run($PSScriptRoot, $MinLetters, $ReverseToo, [string[]]$ExcludedProcesses)
+[HebFixNS.App]::Run($PSScriptRoot, $MinLetters, $ReverseToo, [string[]]$ExcludedProcesses, '__VERSION__')
