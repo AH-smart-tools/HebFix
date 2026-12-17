@@ -7,7 +7,7 @@ $out   = Join-Path $root 'out'
 $stage = Join-Path $out 'HebFix'
 
 Remove-Item $out -Recurse -Force -ErrorAction SilentlyContinue
-New-Item -ItemType Directory -Path $stage | Out-Null
+New-Item -ItemType Directory -Force -Path $stage | Out-Null
 
 Copy-Item (Join-Path $root 'src\*') $stage
 Copy-Item (Join-Path $root 'README.he.md') (Join-Path $stage 'README.md')

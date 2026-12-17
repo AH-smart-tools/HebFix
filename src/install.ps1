@@ -31,6 +31,6 @@ $lnk.WindowStyle = 7
 $lnk.Description = 'HebFix - תיקון עברית שהוקלדה באנגלית'
 $lnk.Save()
 
-Start-Process -FilePath $ps -ArgumentList $runArgs -WindowStyle Hidden
+Start-Process -FilePath $ps -ArgumentList $runArgs -WorkingDirectory $dst -WindowStyle Hidden
 Write-Host "HebFix הותקן ב-$dst ופועל עכשיו."
 Write-Host 'כדי שיעלה אוטומטית עם Windows: לחיצה ימנית על האייקון ליד השעון > "הפעל עם Windows".'
