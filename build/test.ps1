@@ -118,6 +118,12 @@ foreach ($k in @(@(0xBA, $true), @(0x39, $true), @(0x30, $true), @(0xDB, $false)
 # Hebrew letters on punctuation keys are not word ends: ף ת ץ
 foreach ($k in @(0xBA, 0xBC, 0xBE)) { if ([HebFixNS.App]::IsTerminatorForTest($k, $false)) { Write-Host "FAIL letter key $k ends word"; $failed++ } }
 if (([HebFixNS.App]::SimulateHeb('תסכורת', 2)) -ne 'spell:תזכורת') { Write-Host 'FAIL תסכורת'; $failed++ }
+# English word kept as English, followed by a word that turns Hebrew: both words become Hebrew (to tbh -> אם אני)
+$prevEngCases = @( @('to', 'tbh', 'אם אני'), @('hello', 'tbh', '-'), @('the', 'tbh', '-'), @('to', 'hello', '-') )
+foreach ($c in $prevEngCases) {
+    $got = [HebFixNS.App]::SimulatePrevEng($c[0], $c[1], 2)
+    if ($got -ne $c[2]) { Write-Host "FAIL prev english $($c[0]) $($c[1]) -> $got (expected $($c[2]))"; $failed++ }
+}
 # Auto-correct off: nothing is changed, but the suggestions are still offered
 [HebFixNS.App]::SetAutoFixForTest($false)
 if (([HebFixNS.App]::SimulateHeb('תעות', 2)) -ne '-') { Write-Host 'FAIL autofix off: word was changed'; $failed++ }
