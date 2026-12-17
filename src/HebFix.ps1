@@ -1,7 +1,7 @@
 ﻿# HebFix __VERSION__
 # HebFix - תיקון אוטומטי של עברית שהוקלדה במקלדת אנגלית (ולהפך)
 # וגם תיקון כתיב בסגנון מקלדת טלפון: תיקון למילה הסבירה ביותר וחלון הצעות בתחתית המסך
-# הכל רץ מקומית: בדיקת האיות של Windows, ללא כתיבת הקלדות לדיסק. רשת: רק בדיקת עדכונים יומית, ורק אם המשתמש הסכים.
+# הכל רץ מקומית: בדיקת האיות של Windows, ללא כתיבת הקלדות לדיסק. רשת: רק בדיקת עדכונים שבועית, ורק אם המשתמש הסכים.
 #
 # הפעלה:
 #   powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File HebFix.ps1
@@ -1261,7 +1261,7 @@ public static class App {
     }
 
     // ---------- בדיקת עדכונים (רק אם המשתמש הסכים) ----------
-    // פעם ביום: בקשה אחת ל-GitHub על הגרסה האחרונה שפורסמה. שום דבר ממה שמקלידים לא נשלח
+    // פעם בשבוע: בקשה אחת ל-GitHub על הגרסה האחרונה שפורסמה. שום דבר ממה שמקלידים לא נשלח
     const string Repo = "AH-smart-tools/HebFix";
     static string appVersion;
     static int updatesOn = -1; // -1 = המשתמש עוד לא נשאל
@@ -1300,8 +1300,8 @@ public static class App {
     }
     static void CheckForUpdate() {
         if (updatesOn != 1 || updBusy || appVersion == null) return;
-        if (DateTime.UtcNow.Ticks - lastCheck < TimeSpan.TicksPerHour * 20) return;
-        lastCheck = DateTime.UtcNow.Ticks; SaveSettings(); // גם אם נכשל: הניסיון הבא מחר
+        if (DateTime.UtcNow.Ticks - lastCheck < TimeSpan.TicksPerHour * 160) return; // כמעט שבוע, כדי שלא תידחה ביום בכל פעם
+        lastCheck = DateTime.UtcNow.Ticks; SaveSettings(); // גם אם נכשל: הניסיון הבא בעוד שבוע
         updBusy = true;
         string cur = appVersion;
         Task.Run(() => {
@@ -1450,7 +1450,7 @@ public static class App {
             autoFixItem = new ToolStripMenuItem("תיקון כתיב אוטומטי (כבוי: רק הצעות)", null, delegate { SetAutoFix(!autoFixOn); });
             autoFixItem.Checked = autoFixOn;
             menu.Items.Add(autoFixItem);
-            updatesItem = new ToolStripMenuItem("בדיקת עדכונים פעם ביום", null, delegate { SetUpdates(updatesOn != 1); });
+            updatesItem = new ToolStripMenuItem("בדיקת עדכונים פעם בשבוע", null, delegate { SetUpdates(updatesOn != 1); });
             updatesItem.Checked = updatesOn == 1;
             if (appVersion != null) menu.Items.Add(updatesItem);
             installItem = new ToolStripMenuItem("התקן עדכון", null, delegate { InstallUpdate(); });
@@ -1478,7 +1478,7 @@ public static class App {
                 }
             }
             if (appVersion != null && updatesOn < 0)
-                SetUpdates(MessageBox.Show("לבדוק פעם ביום אם יצאה גרסה חדשה של HebFix?\n\nנשלחת רק שאלה ל-GitHub על מספר הגרסה האחרונה. שום דבר ממה שמקלידים לא נשלח.\nאפשר לשנות את זה בכל רגע בתפריט של האייקון ליד השעון.",
+                SetUpdates(MessageBox.Show("לבדוק פעם בשבוע אם יצאה גרסה חדשה של HebFix?\n\nנשלחת רק שאלה ל-GitHub על מספר הגרסה האחרונה. שום דבר ממה שמקלידים לא נשלח.\nאפשר לשנות את זה בכל רגע בתפריט של האייקון ליד השעון.",
                     "HebFix", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes);
             updTimer = new System.Windows.Forms.Timer(); updTimer.Interval = 90000;
             updTimer.Tick += delegate { updTimer.Interval = 3600000; CheckForUpdate(); };
