@@ -379,17 +379,17 @@ public static class App {
             var r = new SpellResult(); r.Fix = cur; r.PrevFix = pv + rep;
             return r;
         }
-        // לפי צמדי המילים: המילה הקודמת היא עם/אם או לא/לו, ועכשיו רואים גם מה בא אחריה
-        // ("יודע אם" אבל "יודע עם מי", "אם חיים לו יגיע" -> "לא יגיע")
+        // לפי צמדי המילים: המילה הקודמת היא אחת מהמילים שקל להחליף (עם/אם, לא/לו, כל/קל...),
+        // ועכשיו רואים גם מה בא אחריה ("יודע אם" אבל "יודע עם מי", "אם חיים לו יגיע" -> "לא יגיע")
         string op;
-        if (Confused.TryGetValue(p, out op) && autoFixOn && cur != "זאת" && !KeepBefore.Contains(p + " " + cur) && PairsDecide(pp, prev, pv + op, cur)) {
-            var r = new SpellResult(); r.Fix = cur; r.PrevFix = pv + op;
+        if (Confused.TryGetValue(prev, out op) && autoFixOn && cur != "זאת" && !KeepBefore.Contains(p + " " + cur) && PairsDecide(pp, prev, op, cur)) {
+            var r = new SpellResult(); r.Fix = cur; r.PrevFix = op;
             return r;
         }
         // המילה הנוכחית היא אחת מהן והמילה הקודמת מתאימה הרבה יותר לאפשרות השנייה: רק הצעה בחלון,
         // כי המילה הבאה עוד יכולה לשנות את התמונה. אם היא תכריע, התיקון יקרה כשהיא תוקלד
-        if (Confused.TryGetValue(c, out op) && PairCount(prev, cv + op) >= SuggestRatio * Math.Max(PairCount(prev, cur), PairMissing)) {
-            var r = new SpellResult(); r.Options.Add(cv + op);
+        if (Confused.TryGetValue(cur, out op) && PairCount(prev, op) >= SuggestRatio * Math.Max(PairCount(prev, cur), PairMissing)) {
+            var r = new SpellResult(); r.Options.Add(op);
             return r;
         }
         return null;
@@ -398,10 +398,19 @@ public static class App {
     static readonly HashSet<string> KeepBefore = new HashSet<string> {
         "לו היה", "לו היו", "לו היתה", "לו הייתה", "לו הייתי", "לו היית", "לו היינו", "לו הייתם", "לא מעט"
     };
-    // מילים תקינות שקל להחליף ביניהן בהקלדה. לכל אחת ברשימת הצמדים יש את כל הצירופים (גם עם ו בהתחלה)
-    static readonly Dictionary<string, string> Confused = new Dictionary<string, string> {
-        { "אם", "עם" }, { "עם", "אם" }, { "לא", "לו" }, { "לו", "לא" }
-    };
+    // מילים תקינות שקל להחליף ביניהן בהקלדה, בזוגות. לכל אחת יש ב-he-pairs.txt.gz את כל הצירופים
+    // (אותה רשימה כמו CONFUSED_PAIRS ב-build/make-pairs.py). מלבד עם/אם ולא/לו, רק זוגות של אותיות
+    // שנשמעות אותו דבר, שעברו בדיקה על צירופים אמיתיים בלי כמעט תיקונים שגויים
+    const string ConfusedPairs = "אם עם לא לו ולא ולו " +
+        "את עת כל קל אין עין כך כח אשר עשר העם האם עליו אליו עליה אליה עלינו אלינו עליהם אליהם עלי אלי " +
+        "ראה רעה כבר חבר חיים קיים עשה אשה הכל החל אלו עלו שבת שבט לכם לחם אור עור שאר שער מעלה מאלה להביא להביע שבא שבע";
+    static readonly Dictionary<string, string> Confused = BuildConfused();
+    static Dictionary<string, string> BuildConfused() {
+        var d = new Dictionary<string, string>();
+        string[] w = ConfusedPairs.Split(' ');
+        for (int i = 0; i + 1 < w.Length; i += 2) { d[w[i]] = w[i + 1]; d[w[i + 1]] = w[i]; }
+        return d;
+    }
 
     // ---------- צמדי מילים (he-pairs.txt.gz, מתוך Google Books) ----------
     // כמה פעמים מילה באה אחרי מילה בספרים בעברית. נטען פעם אחת בהפעלה, רק לקריאה

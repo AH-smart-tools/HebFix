@@ -7,7 +7,7 @@ That version keeps words as written (2012 splits prefixes like ו/ב/ל into sep
 
 Only books from 1948 on are counted. Kept pairs:
   - the first word among the VOCAB most common first words, and the pair seen at least MIN_COUNT times
-  - any pair with אם/עם or לא/לו (also with ו), seen at least 40 times (the dataset's own cutoff)
+  - any pair with one of the CONFUSED words, seen at least 40 times (the dataset's own cutoff)
 Output lines:  word <TAB> times it was followed by a Hebrew word <TAB> next q next q ...
 where q = round(2 * log2(times the pair was seen)).
 
@@ -18,8 +18,12 @@ import collections, gzip, io, math, multiprocessing, os, re, sys, urllib.request
 BASE = 'https://storage.googleapis.com/books/ngrams/books/googlebooks-heb-all-2gram-20090715-%d.csv.zip'
 FILES, FROM_YEAR, VOCAB, MIN_COUNT = 100, 1948, 30000, 200
 HEB = re.compile(r'^[\u05d0-\u05ea]+$')
-# words that are easy to swap and both valid: every pair with them is kept, for deciding by context
-CONFUSED = {'אם', 'עם', 'ואם', 'ועם', 'לא', 'לו', 'ולא', 'ולו'}
+# Valid words that are easy to swap (CONFUSED in src/HebFix.ps1): every pair with them is kept, to decide by context.
+# Besides אם/עם and לא/לו, only sound-alike pairs that passed a check on real 3-word phrases (see the PR).
+CONFUSED_PAIRS = """אם עם לא לו ולא ולו
+את עת כל קל אין עין כך כח אשר עשר העם האם עליו אליו עליה אליה עלינו אלינו עליהם אליהם עלי אלי
+ראה רעה כבר חבר חיים קיים עשה אשה הכל החל אלו עלו שבת שבט לכם לחם אור עור שאר שער מעלה מאלה להביא להביע שבא שבע"""
+CONFUSED = set(CONFUSED_PAIRS.split())
 
 
 def one(i):
