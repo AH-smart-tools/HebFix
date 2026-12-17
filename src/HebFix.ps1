@@ -773,6 +773,18 @@ public static class App {
     class Last { public string orig, conv, key, term, word; public bool origHeb, convHeb, auto, caps, spell; public int[] keys; }
     static string prevWord; // המילה העברית הקודמת, אם אחריה רווח (רק להקשר: עם/אם, לא/לו ודירוג הצעות, בזיכרון בלבד)
     static string prevPrev; // המילה שלפניה, אם גם היא עברית ואחריה רווח. תקפה רק כש-prevWord לא null
+    static string prevEng;  // המילה האנגלית הקודמת (כפי שהוקלדה) שנשארה באנגלית, אם אחריה רווח והיא תחילת רצף אנגלי: to לפני tbh (אני). בזיכרון בלבד
+    static int engRun;      // כמה מילים אנגליות שנשארו אנגליות רצופות לפני המילה הנוכחית (prevEng רק כשזו הראשונה)
+    static void ForgetPrev() { prevWord = null; prevEng = null; engRun = 0; }
+    // האם המילה האנגלית שנשארה (to) היא בעצם עברית נפוצה ותקינה (אם)? מחזיר את הצורה העברית, או null. בודק איות, לכן מחוץ ל-hook
+    static string PrevEngHeb(string eng) {
+        if (eng == null || eng.Length < 2 || !IsLetters(eng) || ignore.Contains(eng)) return null;
+        var sb = new StringBuilder();
+        foreach (char c in eng) sb.Append(EngToHeb(c));
+        string heb = sb.ToString();
+        if (TechWord(eng, heb) || Freq(FixFinals(heb)) < KnownFreq || !Spell.HeOk(heb) || !PlausibleHeb(heb)) return null;
+        return heb;
+    }
     static Last last;
     static HashSet<string> ignore = new HashSet<string>();
     static string ignorePath;
@@ -805,7 +817,7 @@ public static class App {
         return false;
     }
 
-    static void ResetAll() { buf.Clear(); last = null; prevWord = null; wordWnd = IntPtr.Zero; HideBar(); }
+    static void ResetAll() { buf.Clear(); last = null; ForgetPrev(); wordWnd = IntPtr.Zero; HideBar(); }
 
     // ---------- שליחת הקלדות ----------
     static INPUT Key(ushort vk, ushort scan, uint flags) {
@@ -883,14 +895,14 @@ public static class App {
             Replace(l.conv.Length, l.orig.Substring(0, l.orig.Length - l.term.Length), 0);
             ignore.Add(l.key); // עד היציאה מ-HebFix לא מתקנים שוב את המילה הזו (Ctrl+Shift+Space שומר לתמיד)
             buf.AddRange(l.keys);
-            prevWord = null;
+            ForgetPrev();
             return true;
         }
         last = null;
 
         if (vk == 0x08) {
             if (buf.Count > 0) buf.RemoveAt(buf.Count - 1);
-            else { prevWord = null; HideBar(); } // חוזרים למילה הקודמת: ההקשר וההצעות כבר לא נכונים
+            else { ForgetPrev(); HideBar(); } // חוזרים למילה הקודמת: ההקשר וההצעות כבר לא נכונים
             return false;
         }
         if (IsTerminator(vk, shift)) return OnTerminator(vk, shift, fg);
@@ -900,13 +912,14 @@ public static class App {
             return false;
         }
         if (IsPrintable(vk)) { buf.Add(-1); return false; }
-        buf.Clear(); prevWord = null; HideBar(); // חצים, Delete וכו': הסמן זז
+        buf.Clear(); ForgetPrev(); HideBar(); // חצים, Delete וכו': הסמן זז
         return false;
     }
 
     static bool OnTerminator(int vk, bool shift, IntPtr fg) {
         int[] keys = buf.ToArray(); buf.Clear();
         string prev = prevWord, pp = prev == null ? null : prevPrev; prevWord = null;
+        string pEng = prevEng; int pRun = engRun; prevEng = null; engRun = 0; // מוגדרים מחדש בסוף, רק אם המילה הזו נשארה אנגלית
         HideBar();
         if (keys.Length == 0 || Array.IndexOf(keys, -1) >= 0) return false;
         int kind = CapsKind(keys);
@@ -924,11 +937,17 @@ public static class App {
         Func<string> decide;   // מחזיר את המילה המתוקנת, או null
         string manual;         // ההמרה ל-Ctrl+Shift+Space אם לא תוקן אוטומטית
         SpellResult sr = null; // תיקון כתיב או הצעות (המילה נשארת בעברית)
+        string prevEngHeb = null; // הצורה העברית של המילה האנגלית הקודמת, אם גם היא צריכה להתהפך
         if (kind == 0) {
             l.orig = isEng ? eng + tE : heb + tH;
             l.key = eng;
             manual = isEng ? heb : eng;
-            decide = () => DecidePlain(eng, heb, isEng, letters, prev, pp, tH, out sr);
+            decide = () => {
+                string r = DecidePlain(eng, heb, isEng, letters, prev, pp, tH, out sr);
+                // tbh הומרה ל"אני" והמילה שלפניה (to) נשארה באנגלית: בודקים אם to היא בעצם "אם"
+                if (isEng && r != null && r == heb && sr == null && pEng != null) prevEngHeb = PrevEngHeb(pEng);
+                return r;
+            };
         } else {
             // Caps Lock: על המסך יש אותיות אנגליות גדולות, ואם Caps עדיין דולק גם תו סיום של אנגלית, גם בפריסה עברית
             string screen = ScreenOf(keys, isHeb);
@@ -961,14 +980,24 @@ public static class App {
             l.key = prev + " " + heb;
             back += prev.Length + 1;
         }
+        bool prevEngFixed = false;
+        if (prevEngHeb != null && kind == 0 && isEng && l.auto && l.convHeb && !l.origHeb && !spelled) {
+            // to tbh -> אם אני: המילה הקודמת נשארה באנגלית כי היא מילה באנגלית, אבל ההמשך הוא עברית. מחליפים את שתיהן
+            prevEngFixed = true;
+            l.orig = pEng + " " + l.orig;
+            l.conv = prevEngHeb + " " + l.conv;
+            back += pEng.Length + 1;
+        }
         if (tE != null) last = l;
 
         // מה שעל המסך עכשיו, לצורך ההקשר של המילה הבאה
         bool hebNow = l.auto ? l.convHeb : isHeb;
         if (kind == 0 && tE == " " && hebNow && !blocked) {
             prevWord = l.auto ? conv : heb;
-            prevPrev = spelled && res.PrevFix != null ? res.PrevFix : prev;
+            prevPrev = spelled && res.PrevFix != null ? res.PrevFix : (prevEngFixed ? prevEngHeb : prev);
         }
+        // מילה אנגלית שנשארה אנגלית ואחריה רווח: אולי המילה הבאה תתברר כעברית, ואז גם היא הייתה עברית. רק מילה ראשונה ברצף אנגלי
+        if (kind == 0 && isEng && !l.auto && !blocked && tE == " ") { prevEng = pRun == 0 ? eng : null; engRun = pRun + 1; }
 
         // חלון ההצעות: במצב אוטומטי רק כשיש עוד אפשרויות (ואז גם המילה המקורית), אחרת כל ההצעות
         List<string> opts = null;
@@ -984,7 +1013,7 @@ public static class App {
         SwitchLayout(l.convHeb);
         Replace(back, l.conv, tE == null ? vk : 0, l.caps);
         if (opts == null) {
-            string msg = (spelled ? "תיקון כתיב: " : "תוקן ל: ") + (res != null && res.PrevFix != null ? res.PrevFix + " " + fix : fix);
+            string msg = (spelled ? "תיקון כתיב: " : "תוקן ל: ") + (res != null && res.PrevFix != null ? res.PrevFix + " " + fix : (prevEngFixed ? prevEngHeb + " " + fix : fix));
             if (l.convHeb != l.origHeb) msg += "\n" + (l.convHeb ? "המקלדת הוחלפה לעברית" : "המקלדת הוחלפה לאנגלית");
             if (l.caps) msg += "\n" + "Caps Lock כובה";
             Notify(msg);
@@ -998,7 +1027,7 @@ public static class App {
             for (int i = 0; i < 150 && (Dn(0x10) || Dn(0x11) || Dn(0x12)); i++) await Task.Delay(20);
             IntPtr fg = GetForegroundWindow();
             if (fg != wordWnd) { buf.Clear(); last = null; }
-            prevWord = null;
+            ForgetPrev();
 
             if (buf.Count > 0) {
                 int[] keys = buf.ToArray(); buf.Clear();
@@ -1452,6 +1481,62 @@ public static class App {
         return u;
     }
     static string shownVersion;
+    // ---------- רשימת המילים שלא יתוקנו (ignore-words.txt) ----------
+    static Form ignoreForm;
+    static void RemoveFromIgnoreFile(List<string> removed) {
+        // כותבים מחדש מהקובץ עצמו, לא מהזיכרון: מילים שנוספו רק לסשן הנוכחי (Backspace אחרי תיקון) לא נשמרות לקובץ
+        if (ignorePath == null || !File.Exists(ignorePath)) return;
+        try {
+            var keep = new List<string>();
+            foreach (var line in File.ReadAllLines(ignorePath)) { var w = line.Trim(); if (w.Length > 0 && !removed.Contains(w)) keep.Add(w); }
+            File.WriteAllLines(ignorePath, keep.ToArray());
+        } catch { }
+    }
+    static void ShowIgnoreList() {
+        if (ignoreForm != null && !ignoreForm.IsDisposed) { ignoreForm.Activate(); return; }
+        var f = new Form();
+        ignoreForm = f;
+        f.Text = "מילים שלא יתוקנו";
+        f.RightToLeft = RightToLeft.Yes; f.RightToLeftLayout = true;
+        f.Font = SystemFonts.MessageBoxFont;
+        f.FormBorderStyle = FormBorderStyle.FixedDialog; f.MaximizeBox = false; f.MinimizeBox = false; f.ShowInTaskbar = false;
+        f.StartPosition = FormStartPosition.CenterScreen; f.TopMost = true;
+        f.ClientSize = new Size(340, 380);
+
+        var info = new Label();
+        info.Text = "מילים ש-HebFix לא יתקן (נוספו כשביטלת תיקון). בחר מילים ולחץ \"הסר\" כדי שיתוקנו שוב.";
+        info.Dock = DockStyle.Top; info.Height = 44; info.Padding = new Padding(8, 8, 8, 0);
+        var empty = new Label();
+        empty.Text = "אין מילים ברשימה"; empty.Dock = DockStyle.Top; empty.Height = 28; empty.Padding = new Padding(8, 6, 8, 0);
+        var list = new ListBox();
+        list.SelectionMode = SelectionMode.MultiExtended; list.Dock = DockStyle.Fill; list.IntegralHeight = false;
+        var buttons = new FlowLayoutPanel();
+        buttons.Dock = DockStyle.Bottom; buttons.Height = 44; buttons.Padding = new Padding(6);
+        var remove = new Button(); remove.Text = "הסר"; remove.AutoSize = true; remove.Enabled = false;
+        var close = new Button(); close.Text = "סגור"; close.AutoSize = true;
+        buttons.Controls.Add(remove); buttons.Controls.Add(close);
+
+        var words = new List<string>(ignore);
+        words.Sort(StringComparer.OrdinalIgnoreCase);
+        foreach (string w in words) list.Items.Add(w);
+        Action refresh = delegate { empty.Visible = list.Items.Count == 0; remove.Enabled = list.SelectedItems.Count > 0; };
+        list.SelectedIndexChanged += delegate { refresh(); };
+        remove.Click += delegate {
+            var sel = new List<string>();
+            foreach (object o in list.SelectedItems) sel.Add((string)o);
+            if (sel.Count == 0) return;
+            foreach (string w in sel) { ignore.Remove(w); list.Items.Remove(w); }
+            RemoveFromIgnoreFile(sel);
+            refresh();
+        };
+        close.Click += delegate { f.Close(); };
+        f.CancelButton = close;
+        // סדר ההוספה: Fill ראשון, כדי שה-Docking של האחרים יקבל קדימות
+        f.Controls.Add(list); f.Controls.Add(empty); f.Controls.Add(info); f.Controls.Add(buttons);
+        refresh();
+        try { f.ShowDialog(); } finally { f.Dispose(); ignoreForm = null; }
+    }
+
     static void ShowAbout() {
         string page = "https://github.com/" + Repo;
         if (MessageBox.Show("HebFix גרסה " + shownVersion + "\n\nתיקון עברית שהוקלדה באנגלית (ולהפך) ותיקון כתיב. הכל רץ על המחשב שלך.\n\n"
@@ -1630,6 +1715,7 @@ public static class App {
             autoFixItem = new ToolStripMenuItem("תיקון כתיב אוטומטי (כבוי: רק הצעות)", null, delegate { SetAutoFix(!autoFixOn); });
             autoFixItem.Checked = autoFixOn;
             menu.Items.Add(autoFixItem);
+            menu.Items.Add(new ToolStripMenuItem("מילים שלא יתוקנו...", null, delegate { ShowIgnoreList(); }));
             updatesItem = new ToolStripMenuItem("בדיקת עדכונים פעם בשבוע", null, delegate { SetUpdates(updatesOn != 1); });
             updatesItem.Checked = updatesOn == 1;
             if (appVersion != null) menu.Items.Add(updatesItem);
@@ -1736,6 +1822,17 @@ public static class App {
         if (sr == null) return "-";
         if (sr.Fix == null) return sr.Options.Count > 0 ? "?" + sr.Options[0] : "-";
         return (sr.PrevFix ?? prev) + " " + sr.Fix;
+    }
+    // מילה אנגלית שנשארה אנגלית (prev) ואחריה מילה שהומרה לעברית (typed): מחזיר את שתיהן בעברית, או "-"
+    public static string SimulatePrevEng(string prev, string typed, int minL) {
+        if (!Spell.Init()) return "NO SPELL";
+        minLetters = minL;
+        var keys = new List<int>();
+        foreach (char c in typed) keys.Add(CharToVk(c));
+        int[] k = keys.ToArray();
+        string ph = PrevEngHeb(prev);
+        if (ph == null || Decide(KeysToEng(k), KeysToHeb(k), true, LetterCount(k)) != 1) return "-";
+        return ph + " " + KeysToHeb(k);
     }
     public static void SetAutoFixForTest(bool on) { autoFixOn = on; }
     static string SimKeys(int[] k, bool engLayout, string screen) {
