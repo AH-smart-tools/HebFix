@@ -866,10 +866,11 @@ public static class App {
     class BarForm : Form {
         readonly FlowLayoutPanel panel;
         readonly System.Windows.Forms.Timer timer;
+        const double Faded = 0.6, Solid = 0.95; // שקוף כרגיל, כמעט אטום כשהעכבר עליו
         static readonly Color Back = Color.FromArgb(30, 30, 30), Item = Color.FromArgb(62, 62, 62), Hover = Color.FromArgb(0, 102, 204);
         public BarForm() {
             FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual;
-            BackColor = Back; Opacity = 0.85; TopMost = true;
+            BackColor = Back; Opacity = Faded; TopMost = true;
             panel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, WrapContents = false,
                                           Padding = new Padding(6), BackColor = Back };
             Controls.Add(panel);
@@ -892,8 +893,8 @@ public static class App {
             if (click != null) {
                 lb.Cursor = Cursors.Hand;
                 lb.Click += delegate { click(); };
-                lb.MouseEnter += delegate { lb.BackColor = Hover; };
-                lb.MouseLeave += delegate { lb.BackColor = Item; };
+                lb.MouseEnter += delegate { lb.BackColor = Hover; Opacity = Solid; };
+                lb.MouseLeave += delegate { lb.BackColor = Item; Opacity = Faded; };
             }
             panel.Controls.Add(lb);
             return lb;
