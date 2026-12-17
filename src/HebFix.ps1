@@ -425,7 +425,8 @@ public static class App {
 
     // טעויות נפוצות שבודק האיות של Windows מקבל כמילה תקינה. רק מילים שאינן קיימות בעברית
     static readonly Dictionary<string, string> KnownTypos = new Dictionary<string, string> {
-        { "שחכתי", "שכחתי" }, { "שחכת", "שכחת" }, { "שחכנו", "שכחנו" }, { "שחכתם", "שכחתם" }, { "שחכה", "שכחה" }, { "שחכו", "שכחו" }
+        { "שחכתי", "שכחתי" }, { "שחכת", "שכחת" }, { "שחכנו", "שכחנו" }, { "שחכתם", "שכחתם" }, { "שחכה", "שכחה" }, { "שחכו", "שכחו" },
+        { "עיקוב", "עיכוב" }, { "העיקוב", "העיכוב" }, { "בעיקוב", "בעיכוב" }, { "לעיקוב", "לעיכוב" }, { "מהעיקוב", "מהעיכוב" }, { "עיקובים", "עיכובים" }
     };
 
     static SpellResult SpellCheck(string w, string prev, string pp, string term) {
@@ -497,6 +498,9 @@ public static class App {
         "תגיד לי", "תגידי לי", "תגידו לי", "תודיע לי", "תודיעי לי", "שאלתי אותו", "שאלתי אותה", "שאלתי אותם",
         "שואל אותך", "לי מושג", "לו מושג", "לא ברור", "לא בטוח", "לא בטוחה", "תבדוק בבקשה"
     };
+    static readonly Dictionary<string, string> OkevFix = new Dictionary<string, string> {
+        { "עוכב", "עוקב" }, { "עוכבת", "עוקבת" }, { "עוכבים", "עוקבים" }, { "עוכבות", "עוקבות" }
+    };
     static string NoVav(string w, out string vav) {
         vav = w.Length > 2 && w[0] == 'ו' ? "ו" : "";
         return w.Substring(vav.Length);
@@ -519,6 +523,11 @@ public static class App {
         if (p == "עם" && autoFixOn && !ignore.Contains(prev + " " + cur) &&
             (IfBefore.Contains(cur) || (cur == "זה" && ppn != null && AskVerbs.Contains(ppn)))) {
             var r = new SpellResult(); r.Fix = cur; r.PrevFix = pv + "אם";
+            return r;
+        }
+        // "עוכב אחריך" -> "עוקב אחריך" (שתי המילים תקינות, אבל עיכוב לא בא לפני "אחרי")
+        if (autoFixOn && cur.StartsWith("אחרי") && OkevFix.TryGetValue(p, out rep)) {
+            var r = new SpellResult(); r.Fix = cur; r.PrevFix = pv + rep;
             return r;
         }
         if ((p == "אם" || p == "עם") && autoFixOn &&
