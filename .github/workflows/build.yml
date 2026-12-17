@@ -5,6 +5,7 @@ on:
     branches: [main]
     tags: ['v*']
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -12,22 +13,99 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    permissions:
+      actions: read      # the SignPath action reads the unsigned artifact
+      contents: read
+    env:
+      # Signing runs only for release tags, and only once the SignPath settings exist (see docs/signing.md).
+      SIGN: ${{ startsWith(github.ref, 'refs/tags/v') && vars.SIGNPATH_ORGANIZATION_ID != '' }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Test
         run: powershell -NoProfile -STA -ExecutionPolicy Bypass -File build/test.ps1
 
-      - name: Package
+      - name: Version
+        id: v
         shell: pwsh
         run: |
           $v = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { "0.0.0-dev.$env:GITHUB_RUN_NUMBER" }
-          ./build/package.ps1 -Version $v
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Package ZIP (script version)
+        shell: pwsh
+        run: ./build/package.ps1 -Version '${{ steps.v.outputs.version }}'
+
+      - name: Build HebFix.exe
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File build/build-exe.ps1 -Version '${{ steps.v.outputs.version }}'
+
+      - name: Upload unsigned EXE
+        id: exe-unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: HebFix-exe-unsigned
+          path: out/exe/
+
+      - name: Sign HebFix.exe (SignPath)
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: exe
+          github-artifact-id: ${{ steps.exe-unsigned.outputs.artifact-id }}
+          parameters: |
+            version: "${{ steps.v.outputs.version }}"
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600   # each request waits for a person to approve it
+          output-artifact-directory: out/exe-signed
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $src = if ($env:SIGN -eq 'true') { 'out/exe-signed' } else { 'out/exe' }
+          ./build/build-setup.ps1 -Version '${{ steps.v.outputs.version }}' -SourceDir $src
+
+      - name: Upload unsigned installer
+        id: setup-unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: HebFix-setup-unsigned
+          path: out/setup/
+
+      - name: Sign installer (SignPath)
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: setup
+          github-artifact-id: ${{ steps.setup-unsigned.outputs.artifact-id }}
+          parameters: |
+            version: "${{ steps.v.outputs.version }}"
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: out/setup-signed
+
+      - name: Collect release files
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force out/release | Out-Null
+          $setup = if ($env:SIGN -eq 'true') { 'out/setup-signed' } else { 'out/setup' }
+          Copy-Item "$setup/*.exe", 'out/*.zip' out/release/
+          Get-ChildItem out/release | ForEach-Object {
+            $sig = if ($_.Extension -eq '.exe') { 'signature: ' + (Get-AuthenticodeSignature $_.FullName).Status } else { '' }
+            "{0}  {1}  {2}" -f (Get-FileHash $_.FullName).Hash, $_.Name, $sig
+          }
 
       - uses: actions/upload-artifact@v4
         with:
           name: HebFix
-          path: out/*.zip
+          path: out/release/*
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -42,4 +120,9 @@ jobs:
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" *.zip --repo "$GITHUB_REPOSITORY" --title "HebFix $GITHUB_REF_NAME" --notes "See README for installation. Verify files against SHA256SUMS.txt inside the ZIP."
+        run: |
+          sha256sum *.exe *.zip > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" *.exe *.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --title "HebFix $GITHUB_REF_NAME" \
+            --notes "Install: download HebFix-Setup-*.exe and run it. No administrator rights are needed. Verify files against SHA256SUMS.txt.
+
+          Code signing policy: free code signing provided by SignPath.io, certificate by SignPath Foundation. Details: https://github.com/$GITHUB_REPOSITORY#code-signing-policy"
