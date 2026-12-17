@@ -48,6 +48,8 @@
 
 `he-freq-aosp.txt` היא רשימת המילים העבריות של מקלדת אנדרואיד המקורית (Android Open Source Project, ‏LatinIME, הקובץ `iw_wordlist.combined.gz`), ברישיון [Apache 2.0](src/LICENSE-he-freq-aosp.txt). סוננו ממנה מילים שאינן אותיות עבריות ומילים עם אות סופית במקום הלא נכון.
 
+הגופן של חלון ההצעות, `Rubik-Medium.ttf` (משקל Medium של [Rubik](https://github.com/googlefonts/rubik)), ברישיון [SIL Open Font License 1.1](src/Rubik-OFL.txt). הכלי טוען אותו לעצמו בלבד ולא מתקין אותו ב-Windows.
+
 ### צמדי המילים
 `he-pairs.txt.gz` נבנה בסקריפט `build/make-pairs.py` מצמדי המילים בעברית של [Google Books Ngram](https://books.google.com/ngrams/info) (ספרים משנת 1948 ואילך), ברישיון [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). הוא מכיל רק ספירות של צמדי מילים מספרים, לא טקסט שלך.
 

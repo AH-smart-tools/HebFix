@@ -886,16 +886,24 @@ public static class App {
 
     class ToastForm : Form {
         readonly Label text;
-        readonly System.Windows.Forms.Timer timer;
+        readonly System.Windows.Forms.Timer timer, fade;
         public ToastForm() {
             FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual;
             BackColor = Color.FromArgb(0, 102, 204);
-            text = new Label { Dock = DockStyle.Fill, ForeColor = Color.White, Font = new Font("Segoe UI", 9.5f),
+            // אותו גופן כמו בחלון ההצעות, גדול וברור יותר
+            Font f = BarForm.BarFont(11f);
+            text = new Label { Dock = DockStyle.Fill, ForeColor = Color.White, Font = f, UseCompatibleTextRendering = BarForm.HasFont,
                                TextAlign = ContentAlignment.MiddleCenter, RightToLeft = RightToLeft.Yes };
             Controls.Add(text);
-            timer = new System.Windows.Forms.Timer { Interval = 2500 };
-            timer.Tick += delegate { timer.Stop(); Hide(); };
-            text.Click += delegate { timer.Stop(); Hide(); };
+            // 3.5 שניות, ואז נעלם בהדרגה בחצי שנייה
+            timer = new System.Windows.Forms.Timer { Interval = 3500 };
+            fade = new System.Windows.Forms.Timer { Interval = 40 };
+            timer.Tick += delegate { timer.Stop(); fade.Start(); };
+            fade.Tick += delegate {
+                if (Opacity > 0.1) { Opacity -= 0.08; return; }
+                fade.Stop(); Hide(); Opacity = 1;
+            };
+            text.Click += delegate { timer.Stop(); fade.Stop(); Hide(); Opacity = 1; };
         }
         // לא לוקח פוקוס מהחלון שבו מקלידים, תמיד מעל, לא בשורת המשימות
         protected override bool ShowWithoutActivation { get { return true; } }
@@ -904,8 +912,9 @@ public static class App {
         }
         public void Pop(string msg, Point caret, bool hasCaret, Rectangle area) {
             text.Text = msg + "\n" + "Ctrl+Shift+Space לביטול";
-            Size sz = TextRenderer.MeasureText(text.Text, text.Font);
-            Size = new Size(sz.Width + 24, sz.Height + 14);
+            Size sz = BarForm.HasFont ? text.GetPreferredSize(Size.Empty) : TextRenderer.MeasureText(text.Text, text.Font);
+            Size = new Size(sz.Width + 28, sz.Height + 16);
+            fade.Stop(); Opacity = 1;
             int x, y;
             if (hasCaret) {
                 x = caret.X - Width / 2; y = caret.Y + 8;
@@ -940,6 +949,7 @@ public static class App {
     // ---------- חלון הצעות חצי שקוף בתחתית המסך ----------
     // לא לוקח פוקוס: לחיצה על הצעה מחליפה את המילה בחלון שבו מקלידים. גם Ctrl+Shift+1..4
     static BarForm bar;
+    static string fontPath;
     static Last barFor;              // המילה שההצעות שייכות לה
     static List<string> barOptions;  // ההצעות, ובמצב אוטומטי בסוף גם המילה המקורית
 
@@ -994,10 +1004,11 @@ public static class App {
     class BarForm : Form {
         readonly FlowLayoutPanel panel;
         readonly System.Windows.Forms.Timer timer;
+        const double Faded = 0.6, Solid = 0.95; // שקוף כרגיל, כמעט אטום כשהעכבר עליו
         static readonly Color Back = Color.FromArgb(30, 30, 30), Item = Color.FromArgb(62, 62, 62), Hover = Color.FromArgb(0, 102, 204);
         public BarForm() {
             FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual;
-            BackColor = Back; Opacity = 0.85; TopMost = true;
+            BackColor = Back; Opacity = Faded; TopMost = true;
             panel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, WrapContents = false,
                                           Padding = new Padding(6), BackColor = Back };
             Controls.Add(panel);
@@ -1013,15 +1024,25 @@ public static class App {
             if (m.Msg == 0x21) { m.Result = (IntPtr)3; return; } // WM_MOUSEACTIVATE -> MA_NOACTIVATE
             base.WndProc(ref m);
         }
+        // גופן Rubik שמגיע עם הכלי (רישיון OFL), נטען רק לתהליך הזה בלי התקנה ב-Windows. אם חסר: Segoe UI
+        static System.Drawing.Text.PrivateFontCollection fonts;
+        static FontFamily family;
+        internal static bool HasFont { get { return family != null; } }
+        internal static Font BarFont(float size) {
+            if (family == null && fontPath != null && File.Exists(fontPath)) {
+                try { fonts = new System.Drawing.Text.PrivateFontCollection(); fonts.AddFontFile(fontPath); family = fonts.Families[0]; } catch { }
+            }
+            return family != null ? new Font(family, size) : new Font("Segoe UI", size);
+        }
         Label Add(string text, Color fore, float size, Action click) {
             var lb = new Label { AutoSize = true, Text = text, ForeColor = fore, BackColor = click != null ? Item : Back,
-                                 Font = new Font("Segoe UI", size), Padding = new Padding(10, 6, 10, 6), Margin = new Padding(4),
+                                 Font = BarFont(size), UseCompatibleTextRendering = family != null, Padding = new Padding(10, 6, 10, 6), Margin = new Padding(4),
                                  RightToLeft = RightToLeft.Yes };
             if (click != null) {
                 lb.Cursor = Cursors.Hand;
                 lb.Click += delegate { click(); };
-                lb.MouseEnter += delegate { lb.BackColor = Hover; };
-                lb.MouseLeave += delegate { lb.BackColor = Item; };
+                lb.MouseEnter += delegate { lb.BackColor = Hover; Opacity = Solid; };
+                lb.MouseLeave += delegate { lb.BackColor = Item; Opacity = Faded; };
             }
             panel.Controls.Add(lb);
             return lb;
@@ -1133,6 +1154,7 @@ public static class App {
             ignorePath = Path.Combine(dir, "ignore-words.txt");
             if (File.Exists(ignorePath)) foreach (var line in File.ReadAllLines(ignorePath)) { var w = line.Trim(); if (w.Length > 0) ignore.Add(w); } // באותיות גדולות = מילה שהוקלדה עם Caps Lock
             LoadFreq(Path.Combine(dir, "he-freq.txt"));
+            fontPath = Path.Combine(dir, "Rubik-Medium.ttf");
             string pairsPath = Path.Combine(dir, "he-pairs.txt.gz");
             Task.Run(() => { try { LoadPairs(pairsPath); } catch { } }); // ברקע, כדי לא לעכב את ההפעלה. עד שנטען: בלי צמדים
             settingsPath = Path.Combine(dir, "settings.txt");
