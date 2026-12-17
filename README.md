@@ -1,15 +1,18 @@
-# HebFix
+﻿# HebFix
 
 A small Windows tool that detects Hebrew typed while the keyboard layout is set to English (for example, `akuo` instead of `שלום`). It fixes the word in place and switches the keyboard to Hebrew. It also works the other way: English typed on the Hebrew layout.
 
 📖 **Hebrew user guide:** [README.he.md](README.he.md)
 
 ## How it works
-- A low-level keyboard hook keeps the letters of the **current word only**, in memory.
+- A low-level keyboard hook keeps the letters of the **current word** in memory, plus the previous word (for the עם/אם rules).
 - When the word ends (space, Enter, Tab or punctuation), HebFix checks it with the **Windows built-in spell checkers** (he-IL, en-US). If the word is not valid English but its Hebrew key mapping is a valid Hebrew word, HebFix retypes it in Hebrew and switches the layout.
 - Accidental Caps Lock: `AKUO` becomes `שלום` and `hELLO` becomes `Hello`, and Caps Lock is turned off. Acronyms such as `NASA` are left alone.
 - Caps Lock pressed mid-word: `עכAHU` becomes `עכשיו`. Known acronyms after a Hebrew prefix letter, such as `הAPI` or `בSQL`, are left alone.
-- Sound-alike spelling: a Hebrew word the spell checker rejects, such as `התעקבתי`, is fixed when swapping one sound-alike letter (כ/ק/ח, ת/ט, א/ע, ס/ש) gives exactly one valid word (`התעכבתי`). If no swap or more than one gives a valid word, the word is left alone. On by default; it can be turned off from the tray menu.
+- Spelling: a Hebrew word the spell checker rejects is fixed to the most likely valid word one typo away: a sound-alike letter (כ/ק/ח, ת/ט, א/ע, ס/ש), a neighbouring key (`להביר` → `להביא`), a missing, extra or swapped letter, or a final letter form (`שלומ` → `שלום`). Candidates are ranked by Hebrew word frequency plus the kind of typo. Words that are common in the frequency list (slang, names) are left alone. On by default; it can be turned off from the tray menu.
+- Suggestions bar: when there is more than one candidate, a semi-transparent bar over the taskbar shows the other words and the word as typed. Click one, or press `Ctrl+Shift+1`…`5`, to replace the word. The bar never takes focus. With "auto-correct" turned off in the tray menu, words are not changed and the bar only suggests.
+- עם/אם: fixed only in clear phrases (`ביחד אם` → `ביחד עם`, `עם כן` → `אם כן`, `עם כי` → `אם כי`, `אם זאת,` → `עם זאת,`).
+- `Backspace` right after a spelling fix restores what was typed.
 - After every automatic fix, a small notice appears near the cursor for a few seconds without taking focus. It is on by default and can be turned off from the tray menu.
 - `Ctrl+Shift+Space` undoes the last fix (the word is then never fixed again), converts the current or last word, or converts the selected text.
 
@@ -22,8 +25,8 @@ Download the ZIP from [Releases](../../releases), extract it, and run `install.c
 
 ## Privacy and security
 - **No network access.** HebFix never sends or receives data over the network. The code contains no network calls.
-- **No keystroke logging.** Only the current word is kept in memory, and it is cleared after every word. Nothing you type is written to disk.
-- **Two files on disk.** HebFix writes only `ignore-words.txt`, the list of words whose fix you undid, and `settings.txt`, which stores whether you turned off the notice or the spelling fix.
+- **No keystroke logging.** Only the current and previous words are kept in memory, and they are cleared on a mouse click, window switch or cursor move. Nothing you type is written to disk.
+- **Two files on disk.** HebFix writes only `ignore-words.txt`, the list of words whose fix you undid, and `settings.txt`, which stores whether you turned off the notice, the spelling fix or auto-correct.
 - **Visible and in your control.** A tray icon is always shown. You can pause or exit HebFix from it at any time.
 - **Skipped windows.** Standard Windows password fields and configured password managers are skipped.
 - **No elevation.** System changes are limited to the Start menu shortcut, plus autostart only if you turn it on.
@@ -45,4 +48,4 @@ powershell -NoProfile -ExecutionPolicy Bypass -File build/package.ps1 -Version 1
 ```
 
 ## License
-[MIT](LICENSE)
+[MIT](LICENSE). `src/he-freq.txt` is from [FrequencyWords](https://github.com/hermitdave/FrequencyWords) by Hermit Dave (OpenSubtitles 2018), licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), filtered to Hebrew-letter words. `src/Rubik-Medium.ttf` (the suggestions bar font, a static Medium instance of [Rubik](https://github.com/googlefonts/rubik)) is licensed under the [SIL Open Font License 1.1](src/Rubik-OFL.txt); it is loaded only by HebFix and not installed in Windows.
