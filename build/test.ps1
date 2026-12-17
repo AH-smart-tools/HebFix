@@ -117,7 +117,7 @@ foreach ($k in @(@(0xBA, $true), @(0x39, $true), @(0x30, $true), @(0xDB, $false)
 }
 # Hebrew letters on punctuation keys are not word ends: ף ת ץ
 foreach ($k in @(0xBA, 0xBC, 0xBE)) { if ([HebFixNS.App]::IsTerminatorForTest($k, $false)) { Write-Host "FAIL letter key $k ends word"; $failed++ } }
-if (([HebFixNS.App]::SimulateHeb('תסכורת', 2)) -ne 'תזכורת') { Write-Host 'FAIL תסכורת'; $failed++ }
+if (([HebFixNS.App]::SimulateHeb('תסכורת', 2)) -ne 'spell:תזכורת') { Write-Host 'FAIL תסכורת'; $failed++ }
 # Auto-correct off: nothing is changed, but the suggestions are still offered
 [HebFixNS.App]::SetAutoFixForTest($false)
 if (([HebFixNS.App]::SimulateHeb('תעות', 2)) -ne '-') { Write-Host 'FAIL autofix off: word was changed'; $failed++ }
