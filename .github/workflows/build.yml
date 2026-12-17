@@ -123,4 +123,6 @@ jobs:
         run: |
           sha256sum *.exe *.zip > SHA256SUMS.txt
           gh release create "$GITHUB_REF_NAME" *.exe *.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --title "HebFix $GITHUB_REF_NAME" \
-            --notes "Install: download HebFix-Setup-*.exe and run it. No administrator rights are needed. Code signing policy: see README. Verify files against SHA256SUMS.txt."
+            --notes "Install: download HebFix-Setup-*.exe and run it. No administrator rights are needed. Verify files against SHA256SUMS.txt.
+
+          Code signing policy: free code signing provided by SignPath.io, certificate by SignPath Foundation. Details: https://github.com/$GITHUB_REPOSITORY#code-signing-policy"
