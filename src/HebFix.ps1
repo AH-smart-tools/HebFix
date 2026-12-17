@@ -308,6 +308,11 @@ public static class App {
         return 0.5;
     }
 
+    // טעויות נפוצות שבודק האיות של Windows מקבל כמילה תקינה. רק מילים שאינן קיימות בעברית
+    static readonly Dictionary<string, string> KnownTypos = new Dictionary<string, string> {
+        { "שחכתי", "שכחתי" }, { "שחכת", "שכחת" }, { "שחכנו", "שכחנו" }, { "שחכתם", "שכחתם" }, { "שחכה", "שכחה" }, { "שחכו", "שכחו" }
+    };
+
     static SpellResult SpellCheck(string w, string prev, string term) {
         if (ignore.Contains(w)) return null;
         foreach (char c in w) if (!IsHebLetter(c)) return null;
@@ -315,6 +320,12 @@ public static class App {
         if (ctx != null) return ctx;
         if (w.Length < 3) return null;
         for (int i = 2; i < w.Length; i++) if (w[i] == w[i - 1] && w[i] == w[i - 2]) return null; // חחח, ההה
+        string known;
+        if (KnownTypos.TryGetValue(w, out known)) {
+            var k = new SpellResult(); k.Options.Add(known);
+            if (autoFixOn) k.Fix = known;
+            return k;
+        }
         if (Spell.HeOk(w)) return null;
         List<Cand> cands = Candidates(w);
         // מילה שבודק האיות דוחה אבל מופיעה ברשימת השכיחות (סלנג, שמות, וגם טעויות נפוצות כמו שחכתי):
