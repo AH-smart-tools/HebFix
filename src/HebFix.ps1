@@ -758,16 +758,24 @@ public static class App {
 
     class ToastForm : Form {
         readonly Label text;
-        readonly System.Windows.Forms.Timer timer;
+        readonly System.Windows.Forms.Timer timer, fade;
         public ToastForm() {
             FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual;
             BackColor = Color.FromArgb(0, 102, 204);
-            text = new Label { Dock = DockStyle.Fill, ForeColor = Color.White, Font = new Font("Segoe UI", 9.5f),
+            // אותו גופן כמו בחלון ההצעות, גדול וברור יותר
+            Font f = BarForm.BarFont(11f);
+            text = new Label { Dock = DockStyle.Fill, ForeColor = Color.White, Font = f, UseCompatibleTextRendering = BarForm.HasFont,
                                TextAlign = ContentAlignment.MiddleCenter, RightToLeft = RightToLeft.Yes };
             Controls.Add(text);
-            timer = new System.Windows.Forms.Timer { Interval = 2500 };
-            timer.Tick += delegate { timer.Stop(); Hide(); };
-            text.Click += delegate { timer.Stop(); Hide(); };
+            // 3.5 שניות, ואז נעלם בהדרגה בחצי שנייה
+            timer = new System.Windows.Forms.Timer { Interval = 3500 };
+            fade = new System.Windows.Forms.Timer { Interval = 40 };
+            timer.Tick += delegate { timer.Stop(); fade.Start(); };
+            fade.Tick += delegate {
+                if (Opacity > 0.1) { Opacity -= 0.08; return; }
+                fade.Stop(); Hide(); Opacity = 1;
+            };
+            text.Click += delegate { timer.Stop(); fade.Stop(); Hide(); Opacity = 1; };
         }
         // לא לוקח פוקוס מהחלון שבו מקלידים, תמיד מעל, לא בשורת המשימות
         protected override bool ShowWithoutActivation { get { return true; } }
@@ -776,8 +784,9 @@ public static class App {
         }
         public void Pop(string msg, Point caret, bool hasCaret, Rectangle area) {
             text.Text = msg + "\n" + "Ctrl+Shift+Space לביטול";
-            Size sz = TextRenderer.MeasureText(text.Text, text.Font);
-            Size = new Size(sz.Width + 24, sz.Height + 14);
+            Size sz = BarForm.HasFont ? text.GetPreferredSize(Size.Empty) : TextRenderer.MeasureText(text.Text, text.Font);
+            Size = new Size(sz.Width + 28, sz.Height + 16);
+            fade.Stop(); Opacity = 1;
             int x, y;
             if (hasCaret) {
                 x = caret.X - Width / 2; y = caret.Y + 8;
@@ -890,7 +899,8 @@ public static class App {
         // גופן Rubik שמגיע עם הכלי (רישיון OFL), נטען רק לתהליך הזה בלי התקנה ב-Windows. אם חסר: Segoe UI
         static System.Drawing.Text.PrivateFontCollection fonts;
         static FontFamily family;
-        static Font BarFont(float size) {
+        internal static bool HasFont { get { return family != null; } }
+        internal static Font BarFont(float size) {
             if (family == null && fontPath != null && File.Exists(fontPath)) {
                 try { fonts = new System.Drawing.Text.PrivateFontCollection(); fonts.AddFontFile(fontPath); family = fonts.Families[0]; } catch { }
             }
