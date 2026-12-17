@@ -418,6 +418,8 @@ public static class App {
         // לפי צמדי המילים: המילה הקודמת היא אחת מהמילים שקל להחליף (עם/אם, לא/לו, כל/קל...),
         // ועכשיו רואים גם מה בא אחריה ("יודע אם" אבל "יודע עם מי", "אם חיים לו יגיע" -> "לא יגיע")
         List<string> alts;
+        // מדברים על המילים עצמן: "אם ועם", "לא ולו", "עם או אם". לא נוגעים (אחרת יוצא "עם ועם")
+        if (Confused.TryGetValue(p, out alts) && (c == p || alts.Contains(c) || cur == "או")) return null;
         if (Confused.TryGetValue(prev, out alts) && autoFixOn && cur != "זאת" && !KeepBefore.Contains(p + " " + cur)) {
             // כמה אפשרויות (את: עת או תא): מבין אלה שמכריעות, זו שהכי נפוצה לפני המילה הבאה
             string best = null;
