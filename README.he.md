@@ -46,6 +46,8 @@
 
 `he-freq-aosp.txt` היא רשימת המילים העבריות של מקלדת אנדרואיד המקורית (Android Open Source Project, ‏LatinIME, הקובץ `iw_wordlist.combined.gz`), ברישיון [Apache 2.0](src/LICENSE-he-freq-aosp.txt). סוננו ממנה מילים שאינן אותיות עבריות ומילים עם אות סופית במקום הלא נכון.
 
+הגופן של חלון ההצעות, `Rubik-Medium.ttf` (משקל Medium של [Rubik](https://github.com/googlefonts/rubik)), ברישיון [SIL Open Font License 1.1](src/Rubik-OFL.txt). הכלי טוען אותו לעצמו בלבד ולא מתקין אותו ב-Windows.
+
 ### אנטי-וירוס ו-Smart App Control
 - הקבצים לא חתומים דיגיטלית. אנטי-וירוס או EDR ארגוני עלולים להתריע על סקריפט PowerShell לא חתום שמאזין למקלדת, במיוחד אם הופעלה עלייה אוטומטית עם Windows. זו התראה על דפוס התנהגות, לא על קוד זדוני. בארגון מומלץ להוסיף חריגה מסודרת לפי ה-Hash שבקובץ `SHA256SUMS.txt`.
 - במחשב עם Smart App Control פעיל, ייתכן שסקריפטים שהורדו מהאינטרנט ייחסמו. הפתרון הנכון הוא לחתום את הקבצים בתעודת חתימת קוד.
