@@ -145,12 +145,19 @@ public static class App {
         return null;
     }
 
-    static string KeysToEng(int[] keys) { var sb = new StringBuilder(); foreach (int k in keys) sb.Append(VkToEng(k)); return sb.ToString(); }
-    static string KeysToHeb(int[] keys) { var sb = new StringBuilder(); foreach (int k in keys) sb.Append(EngToHeb(VkToEng(k))); return sb.ToString(); }
+    // דגלים שנשמרים בבאפר יחד עם קוד המקש: Shift היה לחוץ, Caps Lock היה דולק
+    const int SH = 0x100, CP = 0x200, VKM = 0xFF;
+
+    static string KeysToEng(int[] keys) { var sb = new StringBuilder(); foreach (int k in keys) sb.Append(VkToEng(k & VKM)); return sb.ToString(); }
+    static string KeysToHeb(int[] keys) { var sb = new StringBuilder(); foreach (int k in keys) sb.Append(EngToHeb(VkToEng(k & VKM))); return sb.ToString(); }
     static int LetterCount(int[] keys) { return keys.Length; } // כל מקשי המילה הם אותיות בעברית
 
     // מילים באנגלית בנות 2 אותיות (בודק האיות מקבל גם קיצורים כמו kt/fi/ha)
     static readonly HashSet<string> En2 = new HashSet<string>(("am an as at be by do go he hi if in is it me my no of oh ok on or so to up us we ah eh ex hm ok ox pa ma yo ya ye tv pc pm id ad").Split(' '));
+
+    // ראשי תיבות נפוצים בני 2 אותיות, שנכתבים באותיות גדולות בכוונה
+    static readonly HashSet<string> Acr2 = new HashSet<string>(("ai hr it pr qa ui ux cv dj vp hd uk eu un gb mb kb ml cm mm km kg ip bc ce ny la dc").Split(' '));
+    static bool IsLetters(string w) { foreach (char c in w) if (c < 'a' || c > 'z') return false; return w.Length > 0; }
 
     static bool EnValid(string eng) {
         string w = eng.TrimEnd(';', ',', '.');
@@ -172,6 +179,43 @@ public static class App {
         return 0;
     }
 
+    // ---------- Caps Lock ----------
+    // 0 = מילה רגילה, 1 = הכל עם Caps ובלי Shift (שלום יצא AKUO), 2 = הדפוס hELLO, 3 = אחר: לא מתקנים
+    static int CapsKind(int[] keys) {
+        bool anyFlag = false, allCaps = true, anyShift = false;
+        foreach (int k in keys) {
+            if ((k & (SH | CP)) != 0) anyFlag = true;
+            if ((k & CP) == 0) allCaps = false;
+            if ((k & SH) != 0) anyShift = true;
+        }
+        if (!anyFlag) return 0;
+        if (!allCaps) return 3;
+        if (!anyShift) return 1;
+        if (keys.Length < 2 || (keys[0] & SH) == 0) return 3;
+        for (int i = 1; i < keys.Length; i++) if ((keys[i] & SH) != 0) return 3;
+        foreach (int k in keys) { int v = k & VKM; if (v < 0x41 || v > 0x5A) return 3; }
+        return 2;
+    }
+    // המילה כפי שהיא מופיעה על המסך כש-Caps Lock דולק (בשתי הפריסות)
+    static string CapsScreen(int kind, string eng) {
+        return kind == 2 ? eng.Substring(0, 1) + eng.Substring(1).ToUpperInvariant() : eng.ToUpperInvariant();
+    }
+    // התיקון למילה שהוקלדה עם Caps Lock, או null אם לא מתקנים
+    static string DecideCaps(int kind, string eng, string heb, bool engLayout, int letters, string screen) {
+        if (ignore.Contains(screen)) return null;
+        if (kind == 1) {
+            // ראשי תיבות באנגלית (NASA, HTML, AI) נשארים. בודק האיות מאשר כל מילה באותיות גדולות,
+            // ולכן בודקים גם את הצורה Nasa (רק מ-3 אותיות: בצורה הזו הוא מקבל כמעט כל צמד אותיות), ואת ראשי התיבות בני 2 אותיות מרשימה
+            if (letters < minLetters || EnValid(eng)) return null;
+            if (eng.Length == 2 && Acr2.Contains(eng)) return null;
+            if (eng.Length > 2 && IsLetters(eng) && Spell.EnOk(char.ToUpperInvariant(eng[0]) + eng.Substring(1))) return null;
+            if (Spell.HeOk(heb)) return heb;
+        } else if (kind == 2 && engLayout) {
+            return char.ToUpperInvariant(eng[0]) + eng.Substring(1);
+        }
+        return null;
+    }
+
     // ---------- מצב ----------
     static IntPtr kbHook, msHook; static HookProc kbProc, msProc;
     static IntPtr hklHe, hklEn;
@@ -179,7 +223,8 @@ public static class App {
     static bool paused;
     static List<int> buf = new List<int>();
     static IntPtr wordWnd;
-    class Last { public string eng, heb, tE, tH; public bool engLayout; public int auto; }
+    // orig = מה שהוקלד, conv = הגרסה המומרת. שניהם כולל תו הסיום
+    class Last { public string orig, conv, key; public bool origHeb, convHeb, auto, caps; }
     static Last last;
     static HashSet<string> ignore = new HashSet<string>();
     static string ignorePath;
@@ -218,7 +263,7 @@ public static class App {
     static INPUT Key(ushort vk, ushort scan, uint flags) {
         var i = new INPUT(); i.type = 1; i.u.ki.wVk = vk; i.u.ki.wScan = scan; i.u.ki.dwFlags = flags; return i;
     }
-    static void Replace(int backspaces, string text, int termVk) {
+    static void Replace(int backspaces, string text, int termVk, bool toggleCaps = false) {
         var list = new List<INPUT>();
         for (int i = 0; i < backspaces; i++) { list.Add(Key(0x08, 0, 0)); list.Add(Key(0x08, 0, 2)); }
         foreach (char c in text) {
@@ -227,6 +272,7 @@ public static class App {
             list.Add(Key(0, c, 4)); list.Add(Key(0, c, 4 | 2));
         }
         if (termVk > 0) { list.Add(Key((ushort)termVk, 0, 0)); list.Add(Key((ushort)termVk, 0, 2)); }
+        if (toggleCaps) { list.Add(Key(0x14, 0x3A, 0)); list.Add(Key(0x14, 0x3A, 2)); }
         if (list.Count > 0) SendInput((uint)list.Count, list.ToArray(), Marshal.SizeOf(typeof(INPUT)));
     }
     static void SwitchLayout(bool toHeb) {
@@ -267,7 +313,8 @@ public static class App {
             return true;
         }
         if (paused) return false;
-        if (vk == 0x10 || vk == 0xA0 || vk == 0xA1 || vk == 0x11 || vk == 0xA2 || vk == 0xA3 || vk == 0x14) return false;
+        if (vk == 0x10 || vk == 0xA0 || vk == 0xA1 || vk == 0x11 || vk == 0xA2 || vk == 0xA3) return false;
+        if (vk == 0x14) { ResetAll(); return false; } // Caps Lock באמצע מילה: מתחילים מחדש
         if (vk == 0x12 || vk == 0xA4 || vk == 0xA5 || vk == 0x5B || vk == 0x5C) { ResetAll(); return false; }
         if (ctrl || alt || win) { ResetAll(); return false; }
         if (vk >= 0xA6 && vk <= 0xB7) return false; // מקשי מדיה
@@ -280,7 +327,7 @@ public static class App {
         if (IsTerminator(vk, shift)) return OnTerminator(vk, shift, fg);
         if (IsWordKey(vk)) {
             bool caps = (GetKeyState(0x14) & 1) != 0;
-            buf.Add((shift || caps) ? -1 : vk);
+            buf.Add(vk | (shift ? SH : 0) | (caps ? CP : 0));
             return false;
         }
         if (IsPrintable(vk)) { buf.Add(-1); return false; }
@@ -291,29 +338,44 @@ public static class App {
     static bool OnTerminator(int vk, bool shift, IntPtr fg) {
         int[] keys = buf.ToArray(); buf.Clear();
         if (keys.Length == 0 || Array.IndexOf(keys, -1) >= 0) return false;
+        int kind = CapsKind(keys);
+        if (kind == 3) return false;
         int lang = LangOf(fg);
         bool isEng = lang == 0x09, isHeb = lang == 0x0D;
         if (!isEng && !isHeb) return false;
+        if (kind == 2 && !isEng) return false;
 
         string eng = KeysToEng(keys), heb = KeysToHeb(keys);
         string tE = TermChar(vk, shift, false), tH = TermChar(vk, shift, true);
-        bool blk = IsBlocked(fg);
-        int target = 0;
-        if (!blk) {
-            int letters = LetterCount(keys);
-            var task = Task.Run(() => Decide(eng, heb, isEng, letters)); // בדיקת איות מחוץ ל-hook
-            if (task.Wait(400)) target = task.Result;
+        int letters = LetterCount(keys);
+
+        var l = new Last(); l.origHeb = isHeb;
+        Func<bool> decide;
+        if (kind == 0) {
+            l.orig = isEng ? eng + tE : heb + tH;
+            l.conv = isEng ? heb + tH : eng + tE;
+            l.convHeb = isEng; l.key = eng;
+            decide = () => Decide(eng, heb, isEng, letters) != 0;
+        } else {
+            // Caps Lock דולק: על המסך יש אותיות אנגליות גדולות ותווי סיום של אנגלית, גם בפריסה עברית
+            string screen = CapsScreen(kind, eng);
+            string fix = kind == 1 ? heb : char.ToUpperInvariant(eng[0]) + eng.Substring(1);
+            l.convHeb = kind == 1;
+            l.orig = screen + tE;
+            l.conv = fix + (l.convHeb ? tH : tE);
+            l.key = screen; l.caps = true;
+            decide = () => DecideCaps(kind, eng, heb, isEng, letters, screen) != null;
         }
 
-        if (tE != null) {
-            last = new Last(); last.eng = eng; last.heb = heb; last.tE = tE; last.tH = tH; last.engLayout = isEng; last.auto = target;
+        if (!IsBlocked(fg)) {
+            var task = Task.Run(decide); // בדיקת איות מחוץ ל-hook
+            if (task.Wait(400)) l.auto = task.Result;
         }
-        if (target == 0) return false;
+        if (tE != null) last = l;
+        if (!l.auto) return false;
 
-        bool toHeb = target == 1;
-        string text = (toHeb ? heb : eng) + ((toHeb ? tH : tE) ?? "");
-        SwitchLayout(toHeb);
-        Replace(keys.Length, text, tE == null ? vk : 0);
+        SwitchLayout(l.convHeb);
+        Replace(keys.Length, l.conv, tE == null ? vk : 0, l.caps);
         return true; // מקש הסיום נבלע ונשלח מחדש אחרי התיקון
     }
 
@@ -327,6 +389,13 @@ public static class App {
             if (buf.Count > 0) {
                 int[] keys = buf.ToArray(); buf.Clear();
                 if (Array.IndexOf(keys, -1) >= 0) return;
+                int kind = CapsKind(keys);
+                if (kind == 1) { // AKUO באמצע מילה: לעברית ולכבות את Caps Lock
+                    SwitchLayout(true);
+                    Replace(keys.Length, KeysToHeb(keys), 0, true);
+                    return;
+                }
+                if (kind != 0) return;
                 bool toHeb = LangOf(fg) != 0x0D;
                 SwitchLayout(toHeb);
                 Replace(keys.Length, toHeb ? KeysToHeb(keys) : KeysToEng(keys), 0);
@@ -334,16 +403,14 @@ public static class App {
             }
             if (last != null) {
                 Last l = last; last = null;
-                string orig = l.engLayout ? l.eng + l.tE : l.heb + l.tH;
-                string conv = l.engLayout ? l.heb + l.tH : l.eng + l.tE;
-                if (l.auto != 0) {
-                    // ביטול תיקון אוטומטי
-                    SwitchLayout(!l.engLayout ? true : false);
-                    Replace(conv.Length, orig, 0);
-                    AddIgnore(l.eng);
+                if (l.auto) {
+                    // ביטול תיקון אוטומטי. אם התיקון כיבה את Caps Lock, מדליקים אותו שוב
+                    SwitchLayout(l.origHeb);
+                    Replace(l.conv.Length, l.orig, 0, l.caps);
+                    AddIgnore(l.key);
                 } else {
-                    SwitchLayout(l.engLayout);
-                    Replace(orig.Length, conv, 0);
+                    SwitchLayout(l.convHeb);
+                    Replace(l.orig.Length, l.conv, 0, l.caps);
                 }
                 return;
             }
@@ -437,7 +504,7 @@ public static class App {
         if (excl != null) foreach (var e in excl) excluded.Add(e);
         if (dir != null) {
             ignorePath = Path.Combine(dir, "ignore-words.txt");
-            if (File.Exists(ignorePath)) foreach (var line in File.ReadAllLines(ignorePath)) { var w = line.Trim().ToLowerInvariant(); if (w.Length > 0) ignore.Add(w); }
+            if (File.Exists(ignorePath)) foreach (var line in File.ReadAllLines(ignorePath)) { var w = line.Trim(); if (w.Length > 0) ignore.Add(w); } // באותיות גדולות = מילה שהוקלדה עם Caps Lock
         }
     }
 
@@ -496,6 +563,19 @@ public static class App {
         string eng = KeysToEng(k), heb = KeysToHeb(k);
         int t = Decide(eng, heb, engLayout, LetterCount(k));
         return t == 0 ? "-" : (t == 1 ? heb : eng);
+    }
+    // מילה כפי שהופיעה על המסך עם Caps Lock דולק: אות קטנה = Shift היה לחוץ
+    public static string SimulateCaps(string screen, bool engLayout, int minL) {
+        if (!Spell.Init()) return "NO SPELL";
+        minLetters = minL;
+        var keys = new List<int>();
+        foreach (char c in screen) keys.Add(CharToVk(char.ToLowerInvariant(c)) | CP | (char.IsLower(c) ? SH : 0));
+        int[] k = keys.ToArray();
+        int kind = CapsKind(k);
+        if (kind != 1 && kind != 2) return "-";
+        string eng = KeysToEng(k);
+        if (CapsScreen(kind, eng) != screen) return "BAD SCREEN " + CapsScreen(kind, eng);
+        return DecideCaps(kind, eng, KeysToHeb(k), engLayout, LetterCount(k), screen) ?? "-";
     }
 }
 }

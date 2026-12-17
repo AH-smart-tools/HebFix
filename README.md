@@ -7,6 +7,7 @@ A small Windows tool that detects Hebrew typed while the keyboard layout is set 
 ## How it works
 - A low-level keyboard hook keeps the letters of the **current word only**, in memory.
 - When the word ends (space, Enter, Tab or punctuation), HebFix checks it with the **Windows built-in spell checkers** (he-IL, en-US). If the word is not valid English but its Hebrew key mapping is a valid Hebrew word, HebFix retypes it in Hebrew and switches the layout.
+- Accidental Caps Lock: `AKUO` becomes `שלום` and `hELLO` becomes `Hello`, and Caps Lock is turned off. Acronyms such as `NASA` are left alone.
 - `Ctrl+Shift+Space` undoes the last fix (the word is then never fixed again), converts the current or last word, or converts the selected text.
 
 ## Install
