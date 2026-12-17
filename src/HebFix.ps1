@@ -203,6 +203,7 @@ public static class App {
     static bool autoFixOn = true; // לתקן אוטומטית. כבוי: רק להציע בחלון, בלי לשנות את המילה
     const int MaxOptions = 4;     // הצעות בחלון
     const int KnownFreq = 30;     // מילה ששכיחה לפחות כך ברשימת השכיחות נחשבת תקינה (סלנג, שמות)
+    const int MuchMoreCommon = 20; // פי כמה שכיחה צריכה להיות מילה קרובה כדי לתקן מילה מרשימת השכיחות
     const int AutoFreq = 3;       // תיקון אוטומטי רק למילה שמופיעה ברשימת השכיחות לפחות כך
     static Dictionary<string, int> freq = new Dictionary<string, int>();
 
@@ -252,7 +253,6 @@ public static class App {
     }
 
     static int Freq(string w) { int f; return freq.TryGetValue(w, out f) ? f : 0; }
-    static bool HeValid(string w) { return Freq(w) >= KnownFreq || Spell.HeOk(w); }
 
     // לא מציעים קללות (רשימת השכיחות לקוחה מכתוביות)
     static readonly string[] RudeParts = { "זיין", "זדיין", "שרמוט", "זונה" };
@@ -315,8 +315,12 @@ public static class App {
         if (ctx != null) return ctx;
         if (w.Length < 3) return null;
         for (int i = 2; i < w.Length; i++) if (w[i] == w[i - 1] && w[i] == w[i - 2]) return null; // חחח, ההה
-        if (HeValid(w)) return null;
+        if (Spell.HeOk(w)) return null;
         List<Cand> cands = Candidates(w);
+        // מילה שבודק האיות דוחה אבל מופיעה ברשימת השכיחות (סלנג, שמות, וגם טעויות נפוצות כמו שחכתי):
+        // מתקנים רק אם יש מילה קרובה שכיחה בהרבה (שכחתי)
+        int fw = Freq(w);
+        if (fw >= KnownFreq) cands.RemoveAll(c => Freq(c.Word) < (long)fw * MuchMoreCommon);
         if (cands.Count == 0) return null;
         foreach (Cand c in cands) c.Score = Score(c, prev);
         cands.Sort((a, b) => b.Score.CompareTo(a.Score));

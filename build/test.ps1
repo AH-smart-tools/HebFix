@@ -46,6 +46,8 @@ $spellCases = [ordered]@{
     'תעות' = 'spell:טעות'; 'קלב' = 'spell:כלב'; 'השפקתי' = 'spell:הספקתי'; 'פשפוס' = 'spell:פספוס'; 'מטאים' = 'spell:מתאים'
     # neighbouring key, swapped letters, missing letter, final letter
     'להביר' = 'spell:להביא'; 'עכשוי' = 'spell:עכשיו'; 'שלומ' = 'spell:שלום'
+    # common typo that also appears in the frequency list: fixed because the right word is far more frequent
+    'שחכתי' = 'spell:שכחתי'
     # slang, names, loanwords, laughter: left alone
     'חחח' = '-'; 'וואטסאפ' = '-'; 'פייסבוק' = '-'; 'דשבורד' = '-'; 'טיקטוק' = '-'
     # valid words: left alone
