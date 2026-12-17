@@ -892,7 +892,7 @@ public static class App {
             BackColor = Color.FromArgb(0, 102, 204);
             // אותו גופן כמו בחלון ההצעות, גדול וברור יותר
             Font f = BarForm.BarFont(11f);
-            text = new Label { Dock = DockStyle.Fill, ForeColor = Color.White, Font = f, UseCompatibleTextRendering = BarForm.HasFont,
+            text = new CrispLabel { Dock = DockStyle.Fill, ForeColor = Color.White, Font = f, UseCompatibleTextRendering = true,
                                TextAlign = ContentAlignment.MiddleCenter, RightToLeft = RightToLeft.Yes };
             Controls.Add(text);
             // 3.5 שניות, ואז נעלם בהדרגה בחצי שנייה
@@ -912,15 +912,15 @@ public static class App {
         }
         public void Pop(string msg, Point caret, bool hasCaret, Rectangle area) {
             text.Text = msg + "\n" + "Ctrl+Shift+Space לביטול";
-            Size sz = BarForm.HasFont ? text.GetPreferredSize(Size.Empty) : TextRenderer.MeasureText(text.Text, text.Font);
-            Size = new Size(sz.Width + 28, sz.Height + 16);
+            Size sz = text.GetPreferredSize(Size.Empty);
+            Size = new Size(sz.Width + S(28), sz.Height + S(16));
             fade.Stop(); Opacity = 1;
             int x, y;
             if (hasCaret) {
-                x = caret.X - Width / 2; y = caret.Y + 8;
-                if (y + Height > area.Bottom) y = caret.Y - Height - 32;
+                x = caret.X - Width / 2; y = caret.Y + S(8);
+                if (y + Height > area.Bottom) y = caret.Y - Height - S(32);
             } else {
-                x = area.Right - Width - 16; y = area.Bottom - Height - 16;
+                x = area.Right - Width - S(16); y = area.Bottom - Height - S(16);
             }
             x = Math.Max(area.Left, Math.Min(x, area.Right - Width));
             y = Math.Max(area.Top, Math.Min(y, area.Bottom - Height));
@@ -1010,7 +1010,7 @@ public static class App {
             FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual;
             BackColor = Back; Opacity = Faded; TopMost = true;
             panel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, WrapContents = false,
-                                          Padding = new Padding(6), BackColor = Back };
+                                          Padding = new Padding(S(6)), BackColor = Back };
             Controls.Add(panel);
             timer = new System.Windows.Forms.Timer { Interval = 12000 };
             timer.Tick += delegate { timer.Stop(); HideBar(); };
@@ -1035,8 +1035,8 @@ public static class App {
             return family != null ? new Font(family, size) : new Font("Segoe UI", size);
         }
         Label Add(string text, Color fore, float size, Action click) {
-            var lb = new Label { AutoSize = true, Text = text, ForeColor = fore, BackColor = click != null ? Item : Back,
-                                 Font = BarFont(size), UseCompatibleTextRendering = family != null, Padding = new Padding(10, 6, 10, 6), Margin = new Padding(4),
+            var lb = new CrispLabel { AutoSize = true, Text = text, ForeColor = fore, BackColor = click != null ? Item : Back,
+                                 Font = BarFont(size), UseCompatibleTextRendering = true, Padding = new Padding(S(10), S(6), S(10), S(6)), Margin = new Padding(S(4)),
                                  RightToLeft = RightToLeft.Yes };
             if (click != null) {
                 lb.Cursor = Cursors.Hand;
@@ -1167,7 +1167,21 @@ public static class App {
         }
     }
 
+    // ---------- טקסט חד ----------
+    // התהליך מסמן את עצמו כמודע ל-DPI, כדי ש-Windows לא ימתח את החלונות שלו (מתיחה = טקסט מטושטש במסכים עם הגדלה)
+    [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+    static float dpiScale = 1f;
+    static int S(int px) { return (int)Math.Round(px * dpiScale); }
+    // החלונות השקופים לא תומכים ב-ClearType: החלקת קצוות רגילה (אפור) נראית חדה ונקייה
+    class CrispLabel : Label {
+        protected override void OnPaint(PaintEventArgs e) {
+            e.Graphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+            base.OnPaint(e);
+        }
+    }
+
     public static void Run(string dir, int minL, bool rev, string[] excl) {
+        try { SetProcessDPIAware(); using (var g = Graphics.FromHwnd(IntPtr.Zero)) dpiScale = g.DpiX / 96f; } catch { }
         bool created;
         using (var mutex = new Mutex(true, "Local\\HebFix_SingleInstance", out created)) {
             if (!created) { MessageBox.Show("HebFix כבר פועל.", "HebFix"); return; }
