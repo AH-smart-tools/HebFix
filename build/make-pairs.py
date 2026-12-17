@@ -7,7 +7,7 @@ That version keeps words as written (2012 splits prefixes like ו/ב/ל into sep
 
 Only books from 1948 on are counted. Kept pairs:
   - the first word among the VOCAB most common first words, and the pair seen at least MIN_COUNT times
-  - any pair with אם/עם (also ואם/ועם), seen at least 40 times (the dataset's own cutoff)
+  - any pair with אם/עם or לא/לו (also with ו), seen at least 40 times (the dataset's own cutoff)
 Output lines:  word <TAB> times it was followed by a Hebrew word <TAB> next q next q ...
 where q = round(2 * log2(times the pair was seen)).
 
@@ -18,7 +18,8 @@ import collections, gzip, io, math, multiprocessing, os, re, sys, urllib.request
 BASE = 'https://storage.googleapis.com/books/ngrams/books/googlebooks-heb-all-2gram-20090715-%d.csv.zip'
 FILES, FROM_YEAR, VOCAB, MIN_COUNT = 100, 1948, 30000, 200
 HEB = re.compile(r'^[\u05d0-\u05ea]+$')
-AMIM = {'אם', 'עם', 'ואם', 'ועם'}
+# words that are easy to swap and both valid: every pair with them is kept, for deciding by context
+CONFUSED = {'אם', 'עם', 'ואם', 'ועם', 'לא', 'לו', 'ולא', 'ולו'}
 
 
 def one(i):
@@ -55,7 +56,7 @@ def main():
     groups = collections.defaultdict(list)
     for k, c in pairs.items():
         a, b = k.split(' ')
-        if (c >= MIN_COUNT and a in vocab) or a in AMIM or b in AMIM:
+        if (c >= MIN_COUNT and a in vocab) or a in CONFUSED or b in CONFUSED:
             groups[a].append((-c, b))
     lines = ['# Hebrew word pairs. Source: Google Books Ngram Viewer, Hebrew 2-grams (version 20090715), books from %d on.' % FROM_YEAR,
              '# https://books.google.com/ngrams - License: CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/). Built by build/make-pairs.py',

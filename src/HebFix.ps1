@@ -213,7 +213,7 @@ public static class App {
     class Cand { public string Word; public Edit Kind; public double Score; }
     public class SpellResult {
         public string Fix;        // התיקון האוטומטי, או null
-        public string PrevFix;    // תיקון של המילה הקודמת (עם/אם), או null
+        public string PrevFix;    // תיקון של המילה הקודמת (עם/אם, לא/לו), או null
         public List<string> Options = new List<string>(); // ההצעות, מהסבירה ביותר
     }
 
@@ -379,26 +379,35 @@ public static class App {
             var r = new SpellResult(); r.Fix = cur; r.PrevFix = pv + rep;
             return r;
         }
-        // לפי צמדי המילים: המילה הקודמת היא עם/אם, ועכשיו רואים גם מה בא אחריה ("יודע אם" אבל "יודע עם מי")
-        if ((p == "אם" || p == "עם") && autoFixOn && cur != "זאת" && PairsDecide(pp, prev, pv + Other(p), cur)) {
-            var r = new SpellResult(); r.Fix = cur; r.PrevFix = pv + Other(p);
+        // לפי צמדי המילים: המילה הקודמת היא עם/אם או לא/לו, ועכשיו רואים גם מה בא אחריה
+        // ("יודע אם" אבל "יודע עם מי", "אם חיים לו יגיע" -> "לא יגיע")
+        string op;
+        if (Confused.TryGetValue(p, out op) && autoFixOn && cur != "זאת" && !KeepBefore.Contains(p + " " + cur) && PairsDecide(pp, prev, pv + op, cur)) {
+            var r = new SpellResult(); r.Fix = cur; r.PrevFix = pv + op;
             return r;
         }
-        // המילה הנוכחית היא עם/אם והמילה הקודמת מתאימה הרבה יותר לאפשרות השנייה: רק הצעה בחלון,
+        // המילה הנוכחית היא אחת מהן והמילה הקודמת מתאימה הרבה יותר לאפשרות השנייה: רק הצעה בחלון,
         // כי המילה הבאה עוד יכולה לשנות את התמונה. אם היא תכריע, התיקון יקרה כשהיא תוקלד
-        if ((c == "אם" || c == "עם") && PairCount(prev, cv + Other(c)) >= SuggestRatio * Math.Max(PairCount(prev, cur), PairMissing)) {
-            var r = new SpellResult(); r.Options.Add(cv + Other(c));
+        if (Confused.TryGetValue(c, out op) && PairCount(prev, cv + op) >= SuggestRatio * Math.Max(PairCount(prev, cur), PairMissing)) {
+            var r = new SpellResult(); r.Options.Add(cv + op);
             return r;
         }
         return null;
     }
-    static string Other(string amIm) { return amIm == "אם" ? "עם" : "אם"; }
+    // צירופים נכונים שהסטטיסטיקה טועה בהם: "לו היה" (אילו היה) ו"לא מעט"
+    static readonly HashSet<string> KeepBefore = new HashSet<string> {
+        "לו היה", "לו היו", "לו היתה", "לו הייתה", "לו הייתי", "לו היית", "לו היינו", "לו הייתם", "לא מעט"
+    };
+    // מילים תקינות שקל להחליף ביניהן בהקלדה. לכל אחת ברשימת הצמדים יש את כל הצירופים (גם עם ו בהתחלה)
+    static readonly Dictionary<string, string> Confused = new Dictionary<string, string> {
+        { "אם", "עם" }, { "עם", "אם" }, { "לא", "לו" }, { "לו", "לא" }
+    };
 
     // ---------- צמדי מילים (he-pairs.txt.gz, מתוך Google Books) ----------
     // כמה פעמים מילה באה אחרי מילה בספרים בעברית. נטען פעם אחת בהפעלה, רק לקריאה
     const double PairMissing = 20;     // צמד שלא ברשימה (הנתונים כוללים רק צמדים שנראו לפחות 40 פעם)
-    const double DecideRatio = 64;     // תיקון אוטומטי של עם/אם רק אם האפשרות השנייה סבירה לפחות פי כך
-    const double SuggestRatio = 8;     // הצעה בחלון לעם/אם אם האפשרות השנייה שכיחה לפחות פי כך אחרי המילה הקודמת
+    const double DecideRatio = 64;     // תיקון אוטומטי (עם/אם, לא/לו) רק אם האפשרות השנייה סבירה לפחות פי כך
+    const double SuggestRatio = 8;     // הצעה בחלון אם האפשרות השנייה שכיחה לפחות פי כך אחרי המילה הקודמת
     static Dictionary<string, int> pairIds = new Dictionary<string, int>();
     static long[] pairTotals = new long[0];    // לכל מילה: כמה פעמים באה אחריה מילה עברית
     static long[] pairKeys = new long[0];      // מזהה ראשונה * 2^32 + מזהה שנייה, ממוין
@@ -552,7 +561,7 @@ public static class App {
     static IntPtr wordWnd;
     // orig = מה שהוקלד, conv = הגרסה המומרת. שניהם כולל תו הסיום
     class Last { public string orig, conv, key, term, word; public bool origHeb, convHeb, auto, caps, spell; public int[] keys; }
-    static string prevWord; // המילה העברית הקודמת, אם אחריה רווח (רק להקשר: עם/אם ודירוג הצעות, בזיכרון בלבד)
+    static string prevWord; // המילה העברית הקודמת, אם אחריה רווח (רק להקשר: עם/אם, לא/לו ודירוג הצעות, בזיכרון בלבד)
     static string prevPrev; // המילה שלפניה, אם גם היא עברית ואחריה רווח. תקפה רק כש-prevWord לא null
     static Last last;
     static HashSet<string> ignore = new HashSet<string>();
@@ -736,7 +745,7 @@ public static class App {
         l.conv = conv + (l.convHeb ? tH : tE);
         int back = keys.Length;
         if (spelled && res.PrevFix != null) {
-            // עם/אם במילה הקודמת: מחליפים את שתי המילים
+            // עם/אם או לא/לו במילה הקודמת: מחליפים את שתי המילים
             l.orig = prev + " " + l.orig;
             l.conv = res.PrevFix + " " + l.conv;
             l.key = prev + " " + heb;
