@@ -253,7 +253,30 @@ public static class App {
         return d;
     }
 
-    static int Freq(string w) { int f; return freq.TryGetValue(w, out f) ? f : 0; }
+    static int Freq(string w) {
+        int f;
+        if (freq.TryGetValue(w, out f)) return f;
+        return IsLoan(w) ? LoanFreq : 0;
+    }
+
+    // מילים לועזיות ושמות מותגים שכיחים, שבודק האיות של Windows לא מכיר, גם עם אותיות שימוש (בווטסאפ, לאינסטגרם).
+    // מילה כזו לא מתוקנת, וטעות הקלדה בה מתוקנת אליה (בווטסטפ -> בווטסאפ)
+    const string LoanWordsList =
+        "וואטסאפ ווטסאפ וואטסאפים וואצאפ ווצאפ אינסטגרם אינסטה טיקטוק טלגרם פייסבוק יוטיוב גוגל ג'ימייל ג'מייל נטפליקס ספוטיפיי טוויטר " +
+        "לינקדאין אמזון וויז ווייז מייל מיילים אימייל אימיילים אפליקציה אפליקציות אפליקציית אייפון אנדרואיד סמארטפון " +
+        "סטורי סטוריז פוסט פוסטים לייק לייקים אונליין אופליין לינק לינקים סקרינשוט סקרינשוטים אפדייט דדליין פידבק סטטוס " +
+        "סלפי טאבלט לפטופ וייפיי וויפי בלוטות' בלוטוס ווצאפים הייטק סטארטאפ צ'אט צ'אטים צ'טג'יפיטי ג'יפיטי מיקרוסופט אאוטלוק אקסל " +
+        "פאוורפוינט ווינדוס אנדרואידים קליק דאונלוד אפלוד פודקאסט פודקאסטים בלוג בלוגים פלייליסט";
+    const int LoanFreq = 50; // נמוך: מילה עברית שכיחה קרובה גוברת
+    static HashSet<string> loanWords = new HashSet<string>(LoanWordsList.Split(' '));
+    const string LoanPrefixes = "ובהלמשכ";
+    static bool IsLoan(string w) {
+        for (int i = 0; i <= 2 && w.Length - i >= 4; i++) { // עד שתי אותיות שימוש (ובווטסאפ, מהאינסטגרם)
+            if (i > 0 && LoanPrefixes.IndexOf(w[i - 1]) < 0) return false;
+            if (loanWords.Contains(w.Substring(i))) return true;
+        }
+        return false;
+    }
 
     // כתיב עם יי או וו כפולים שבודק האיות של Windows לא מכיר (פרוייקטים, אבל פרויקטים תקין):
     // מקבלים אותו אם הוא נפוץ בשתי רשימות השכיחות, ובלי האות הכפולה הוא מילה תקינה. כך לא מוצעים שמות וסלנג
@@ -276,11 +299,11 @@ public static class App {
         var list = new List<Cand>();
         bool haveFreq = freq.Count > 0;
         Action<string, Edit> add = (n, kind) => {
-            n = FixFinals(n);
+            if (!IsLoan(n)) n = FixFinals(n); // לועזית נכתבת לפעמים בלי אות סופית (וואטסאפ)
             if (n.Length < 2 || !seen.Add(n) || ignore.Contains(n)) return;
             // טעויות שמייצרות הרבה מועמדים: רק מילים מרשימת השכיחות (מהיר, ופחות מילים נדירות)
             if (kind > Edit.Sound && haveFreq && Freq(n) == 0) return;
-            if (!(Spell.HeOk(n) || CommonVariant(n)) || Rude(n)) return; // מילון Windows: שמות וסלנג מרשימת השכיחות לא מוצעים
+            if (!(Spell.HeOk(n) || CommonVariant(n) || IsLoan(n)) || Rude(n)) return; // מילון Windows: שמות וסלנג מרשימת השכיחות לא מוצעים
             list.Add(new Cand { Word = n, Kind = kind });
         };
         add(w, Edit.Final); // אות סופית באמצע מילה, או רגילה בסוף
@@ -344,7 +367,7 @@ public static class App {
             if (autoFixOn) k.Fix = known;
             return k;
         }
-        if (Spell.HeOk(w)) return null;
+        if (Spell.HeOk(w) || IsLoan(w)) return null;
         List<Cand> cands = Candidates(w);
         // מילה שבודק האיות דוחה אבל מופיעה ברשימת השכיחות (סלנג, שמות, וגם טעויות נפוצות כמו שחכתי):
         // מתקנים רק אם יש מילה קרובה שכיחה בהרבה (שכחתי)

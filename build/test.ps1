@@ -51,6 +51,8 @@ $spellCases = [ordered]@{
     'שחכתי' = 'spell:שכחתי'; 'שחכנו' = 'spell:שכחנו'
     # double-yod spelling that Windows rejects but both frequency lists know: kept in the user's style
     'פרוייקטם' = 'spell:פרוייקטים'; 'פרויקטם' = 'spell:פרויקטים'
+    # loanwords and brands with a prefix: a typo goes to the brand, the right spelling is left alone
+    'בווטסטפ' = 'spell:בווטסאפ'; 'בווטסאפ' = '-'; 'לאינסטגרם' = '-'
     # slang, names, loanwords, laughter: left alone
     'חחח' = '-'; 'וואטסאפ' = '-'; 'פייסבוק' = '-'; 'דשבורד' = '-'; 'טיקטוק' = '-'
     # valid words: left alone
