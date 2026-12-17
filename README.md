@@ -5,13 +5,13 @@ A small Windows tool that detects Hebrew typed while the keyboard layout is set 
 📖 **Hebrew user guide:** [README.he.md](README.he.md)
 
 ## How it works
-- A low-level keyboard hook keeps the letters of the **current word** in memory, plus the previous word (for the עם/אם rules).
+- A low-level keyboard hook keeps the letters of the **current word** in memory, plus the two words before it (for עם/אם and for ranking suggestions).
 - When the word ends (space, Enter, Tab or punctuation), HebFix checks it with the **Windows built-in spell checkers** (he-IL, en-US). If the word is not valid English but its Hebrew key mapping is a valid Hebrew word, HebFix retypes it in Hebrew and switches the layout.
 - Accidental Caps Lock: `AKUO` becomes `שלום` and `hELLO` becomes `Hello`, and Caps Lock is turned off. Acronyms such as `NASA` are left alone.
 - Caps Lock pressed mid-word: `עכAHU` becomes `עכשיו`. Known acronyms after a Hebrew prefix letter, such as `הAPI` or `בSQL`, are left alone.
-- Spelling: a Hebrew word the spell checker rejects is fixed to the most likely valid word one typo away: a sound-alike letter (כ/ק/ח, ת/ט, א/ע, ס/ש), a neighbouring key (`להביר` → `להביא`), a missing, extra or swapped letter, or a final letter form (`שלומ` → `שלום`). Candidates are ranked by Hebrew word frequency (two bundled lists: spoken language from subtitles and written language from the Android keyboard dictionary) plus the kind of typo. Words that are common in the frequency list (slang, names) are left alone. On by default; it can be turned off from the tray menu.
+- Spelling: a Hebrew word the spell checker rejects is fixed to the most likely valid word one typo away: a sound-alike letter (כ/ק/ח, ת/ט, א/ע, ס/ש), a neighbouring key (`להביר` → `להביא`), a missing, extra or swapped letter, or a final letter form (`שלומ` → `שלום`). Candidates are ranked by Hebrew word frequency (two bundled lists: spoken language from subtitles and written language from the Android keyboard dictionary), the kind of typo, and how often the word follows the previous word in Hebrew books. Words that are common in the frequency list (slang, names) are left alone. On by default; it can be turned off from the tray menu.
 - Suggestions bar: when there is more than one candidate, a semi-transparent bar over the taskbar shows the other words and the word as typed. Click one, or press `Ctrl+Shift+1`…`5`, to replace the word. The bar never takes focus. With "auto-correct" turned off in the tray menu, words are not changed and the bar only suggests.
-- עם/אם: fixed only in clear phrases (`ביחד אם` → `ביחד עם`, `עם כן` → `אם כן`, `עם כי` → `אם כי`, `אם זאת,` → `עם זאת,`).
+- עם/אם: fixed in clear phrases (`ביחד אם` → `ביחד עם`, `עם כן` → `אם כן`, `עם כי` → `אם כי`, `אם זאת,` → `עם זאת,`), and by context: when the next word is typed, HebFix compares the word before and the word after against word-pair counts from Hebrew books (`דיברתי אם אבא` → `דיברתי עם אבא`, `שאלתי עם הוא` → `שאלתי אם הוא`). It fixes only when the other word is at least 64 times more likely; when the previous word only hints at the other one, it is offered in the suggestions bar.
 - `Backspace` right after a spelling fix restores what was typed.
 - After every automatic fix, a small notice appears near the cursor for a few seconds without taking focus. It is on by default and can be turned off from the tray menu.
 - `Ctrl+Shift+Space` undoes the last fix (the word is then never fixed again), converts the current or last word, or converts the selected text.
@@ -25,7 +25,7 @@ Download the ZIP from [Releases](../../releases), extract it, and run `install.c
 
 ## Privacy and security
 - **No network access.** HebFix never sends or receives data over the network. The code contains no network calls.
-- **No keystroke logging.** Only the current and previous words are kept in memory, and they are cleared on a mouse click, window switch or cursor move. Nothing you type is written to disk.
+- **No keystroke logging.** Only the current word and the two before it are kept in memory, and they are cleared on a mouse click, window switch or cursor move. Nothing you type is written to disk.
 - **Two files on disk.** HebFix writes only `ignore-words.txt`, the list of words whose fix you undid, and `settings.txt`, which stores whether you turned off the notice, the spelling fix or auto-correct.
 - **Visible and in your control.** A tray icon is always shown. You can pause or exit HebFix from it at any time.
 - **Skipped windows.** Standard Windows password fields and configured password managers are skipped.
@@ -48,4 +48,4 @@ powershell -NoProfile -ExecutionPolicy Bypass -File build/package.ps1 -Version 1
 ```
 
 ## License
-[MIT](LICENSE). `src/he-freq.txt` is from [FrequencyWords](https://github.com/hermitdave/FrequencyWords) by Hermit Dave (OpenSubtitles 2018), licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), filtered to Hebrew-letter words. `src/he-freq-aosp.txt` is the Hebrew word list of the Android Open Source Project keyboard (LatinIME, `iw_wordlist.combined.gz`), licensed [Apache 2.0](src/LICENSE-he-freq-aosp.txt), filtered to Hebrew-letter words with correct final letters. Both lists are used only as local files.
+[MIT](LICENSE). `src/he-freq.txt` is from [FrequencyWords](https://github.com/hermitdave/FrequencyWords) by Hermit Dave (OpenSubtitles 2018), licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), filtered to Hebrew-letter words. `src/he-freq-aosp.txt` is the Hebrew word list of the Android Open Source Project keyboard (LatinIME, `iw_wordlist.combined.gz`), licensed [Apache 2.0](src/LICENSE-he-freq-aosp.txt), filtered to Hebrew-letter words with correct final letters. `src/he-pairs.txt.gz` (word-pair counts) is built by `build/make-pairs.py` from the Hebrew 2-grams of the [Google Books Ngram](https://books.google.com/ngrams/info) dataset (books from 1948 on), licensed [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). All three are used only as local files.

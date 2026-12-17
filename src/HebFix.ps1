@@ -24,6 +24,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -187,12 +188,12 @@ public static class App {
 
     // מילה רגילה (בלי Caps Lock): תיקון פריסה, ואם לא היה כזה, תיקון כתיב.
     // מחזיר את התיקון האוטומטי או null. sr = תוצאת בדיקת הכתיב (הצעות לחלון), או null
-    static string DecidePlain(string eng, string heb, bool engLayout, int letters, string prev, string term, out SpellResult sr) {
+    static string DecidePlain(string eng, string heb, bool engLayout, int letters, string prev, string pp, string term, out SpellResult sr) {
         sr = null;
         int t = Decide(eng, heb, engLayout, letters);
         if (t != 0) return t == 1 ? heb : eng;
         if (engLayout || !spellOn || ignore.Contains(eng)) return null;
-        sr = SpellCheck(heb, prev, term);
+        sr = SpellCheck(heb, prev, pp, term);
         return sr == null ? null : sr.Fix;
     }
 
@@ -292,9 +293,15 @@ public static class App {
     }
 
     // ---------- דירוג ----------
-    // שלב 1: שכיחות המילה + סוג הטעות. שלב 2 (צמדי מילים) יוסיף כאן ניקוד לפי prev, בלי לשנות את שאר הקוד
+    // שכיחות המילה + סוג הטעות + כמה היא מתאימה אחרי המילה הקודמת (צמדי מילים)
     static double Score(Cand c, string prev) {
-        return Math.Log(Freq(c.Word) + 1) + EditBonus(c.Kind);
+        return Math.Log(Freq(c.Word) + 1) + EditBonus(c.Kind) + PairBonus(prev, c.Word);
+    }
+    // 1% מהפעמים שהמילה הקודמת מופיעה, באה אחריה המילה הזו: בערך 2.4. צמד שלא נמצא: 0
+    static double PairBonus(string prev, string w) {
+        if (prev == null) return 0;
+        double share = PairCount(prev, w) / PairTotal(prev);
+        return share > 0 ? Math.Log(1 + 1000 * share) : 0;
     }
     static double EditBonus(Edit k) {
         switch (k) {
@@ -313,10 +320,10 @@ public static class App {
         { "שחכתי", "שכחתי" }, { "שחכת", "שכחת" }, { "שחכנו", "שכחנו" }, { "שחכתם", "שכחתם" }, { "שחכה", "שכחה" }, { "שחכו", "שכחו" }
     };
 
-    static SpellResult SpellCheck(string w, string prev, string term) {
+    static SpellResult SpellCheck(string w, string prev, string pp, string term) {
         if (ignore.Contains(w)) return null;
         foreach (char c in w) if (!IsHebLetter(c)) return null;
-        SpellResult ctx = ContextFix(prev, w, term);
+        SpellResult ctx = ContextFix(prev, pp, w, term);
         if (ctx != null) return ctx;
         if (w.Length < 3) return null;
         for (int i = 2; i < w.Length; i++) if (w[i] == w[i - 1] && w[i] == w[i - 2]) return null; // חחח, ההה
@@ -358,7 +365,7 @@ public static class App {
         vav = w.Length > 2 && w[0] == 'ו' ? "ו" : "";
         return w.Substring(vav.Length);
     }
-    static SpellResult ContextFix(string prev, string cur, string term) {
+    static SpellResult ContextFix(string prev, string pp, string cur, string term) {
         if (prev == null || ignore.Contains(prev + " " + cur)) return null;
         string pv, cv, rep;
         string p = NoVav(prev, out pv), c = NoVav(cur, out cv);
@@ -372,7 +379,81 @@ public static class App {
             var r = new SpellResult(); r.Fix = cur; r.PrevFix = pv + rep;
             return r;
         }
+        // לפי צמדי המילים: המילה הקודמת היא עם/אם, ועכשיו רואים גם מה בא אחריה ("יודע אם" אבל "יודע עם מי")
+        if ((p == "אם" || p == "עם") && autoFixOn && cur != "זאת" && PairsDecide(pp, prev, pv + Other(p), cur)) {
+            var r = new SpellResult(); r.Fix = cur; r.PrevFix = pv + Other(p);
+            return r;
+        }
+        // המילה הנוכחית היא עם/אם והמילה הקודמת מתאימה הרבה יותר לאפשרות השנייה: רק הצעה בחלון,
+        // כי המילה הבאה עוד יכולה לשנות את התמונה. אם היא תכריע, התיקון יקרה כשהיא תוקלד
+        if ((c == "אם" || c == "עם") && PairCount(prev, cv + Other(c)) >= SuggestRatio * Math.Max(PairCount(prev, cur), PairMissing)) {
+            var r = new SpellResult(); r.Options.Add(cv + Other(c));
+            return r;
+        }
         return null;
+    }
+    static string Other(string amIm) { return amIm == "אם" ? "עם" : "אם"; }
+
+    // ---------- צמדי מילים (he-pairs.txt.gz, מתוך Google Books) ----------
+    // כמה פעמים מילה באה אחרי מילה בספרים בעברית. נטען פעם אחת בהפעלה, רק לקריאה
+    const double PairMissing = 20;     // צמד שלא ברשימה (הנתונים כוללים רק צמדים שנראו לפחות 40 פעם)
+    const double DecideRatio = 64;     // תיקון אוטומטי של עם/אם רק אם האפשרות השנייה סבירה לפחות פי כך
+    const double SuggestRatio = 8;     // הצעה בחלון לעם/אם אם האפשרות השנייה שכיחה לפחות פי כך אחרי המילה הקודמת
+    static Dictionary<string, int> pairIds = new Dictionary<string, int>();
+    static long[] pairTotals = new long[0];    // לכל מילה: כמה פעמים באה אחריה מילה עברית
+    static long[] pairKeys = new long[0];      // מזהה ראשונה * 2^32 + מזהה שנייה, ממוין
+    static byte[] pairQ = new byte[0];         // 2*log2(מספר הפעמים)
+
+    static int PairId(string w) { int id; return w != null && pairIds.TryGetValue(w, out id) ? id : -1; }
+    static double PairTotal(string w) { int id = PairId(w); return id < 0 ? 0 : pairTotals[id]; }
+    static double PairCount(string a, string b) {
+        int ia = PairId(a), ib = PairId(b);
+        if (ia < 0 || ib < 0) return 0;
+        int i = Array.BinarySearch(pairKeys, ((long)ia << 32) | (uint)ib);
+        return i < 0 ? 0 : Math.Pow(2, pairQ[i] / 2.0);
+    }
+    // x = מה שהוקלד, y = האפשרות השנייה. משווים: (המילה שלפני, x) ו-(x, המילה שאחרי) מול אותו דבר עם y.
+    // מכריעים רק כשהצמד עם המילה שאחרי באמת קיים, וכשהפער גדול מאוד
+    static bool PairsDecide(string before, string x, string y, string after) {
+        double ya = PairCount(y, after);
+        if (ya == 0 || PairTotal(x) == 0 || PairTotal(y) == 0) return false;
+        double sx = Math.Max(PairCount(x, after), PairMissing) / PairTotal(x);
+        double sy = ya / PairTotal(y);
+        if (PairTotal(before) > 0) {
+            sx *= Math.Max(PairCount(before, x), PairMissing);
+            sy *= Math.Max(PairCount(before, y), PairMissing);
+        }
+        return sy >= DecideRatio * sx;
+    }
+    public static void LoadPairs(string path) {
+        if (!File.Exists(path)) return;
+        var ids = new Dictionary<string, int>();
+        var totals = new List<long>(); var keys = new List<long>(); var qs = new List<byte>();
+        Func<string, int> id = w => {
+            int n;
+            if (!ids.TryGetValue(w, out n)) { n = ids.Count; ids[w] = n; totals.Add(0); }
+            return n;
+        };
+        using (var gz = new GZipStream(File.OpenRead(path), CompressionMode.Decompress))
+        using (var rd = new StreamReader(gz, Encoding.UTF8)) {
+            string line;
+            while ((line = rd.ReadLine()) != null) {
+                if (line.Length == 0 || line[0] == '#') continue;
+                string[] f = line.Split('\t');
+                if (f.Length < 3) continue;
+                int a = id(f[0]);
+                totals[a] = long.Parse(f[1]);
+                string[] nx = f[2].Split(' ');
+                for (int i = 0; i + 1 < nx.Length; i += 2) {
+                    keys.Add(((long)a << 32) | (uint)id(nx[i]));
+                    qs.Add(byte.Parse(nx[i + 1]));
+                }
+            }
+        }
+        long[] k = keys.ToArray(); byte[] q = qs.ToArray();
+        Array.Sort(k, q);
+        // קודם המערכים ואז המילון: עד שהמילון מוחלף, החיפוש לא מוצא כלום (בטוח מכל תהליכון)
+        pairTotals = totals.ToArray(); pairKeys = k; pairQ = q; pairIds = ids;
     }
 
     // שתי רשימות שכיחות: he-freq.txt (כתוביות, ספירות) ו-he-freq-aosp.txt מאותה תיקייה
@@ -471,7 +552,8 @@ public static class App {
     static IntPtr wordWnd;
     // orig = מה שהוקלד, conv = הגרסה המומרת. שניהם כולל תו הסיום
     class Last { public string orig, conv, key, term, word; public bool origHeb, convHeb, auto, caps, spell; public int[] keys; }
-    static string prevWord; // המילה העברית הקודמת, אם אחריה רווח (רק לכללי עם/אם, בזיכרון בלבד)
+    static string prevWord; // המילה העברית הקודמת, אם אחריה רווח (רק להקשר: עם/אם ודירוג הצעות, בזיכרון בלבד)
+    static string prevPrev; // המילה שלפניה, אם גם היא עברית ואחריה רווח. תקפה רק כש-prevWord לא null
     static Last last;
     static HashSet<string> ignore = new HashSet<string>();
     static string ignorePath;
@@ -605,7 +687,7 @@ public static class App {
 
     static bool OnTerminator(int vk, bool shift, IntPtr fg) {
         int[] keys = buf.ToArray(); buf.Clear();
-        string prev = prevWord; prevWord = null;
+        string prev = prevWord, pp = prev == null ? null : prevPrev; prevWord = null;
         HideBar();
         if (keys.Length == 0 || Array.IndexOf(keys, -1) >= 0) return false;
         int kind = CapsKind(keys);
@@ -627,7 +709,7 @@ public static class App {
             l.orig = isEng ? eng + tE : heb + tH;
             l.key = eng;
             manual = isEng ? heb : eng;
-            decide = () => DecidePlain(eng, heb, isEng, letters, prev, tH, out sr);
+            decide = () => DecidePlain(eng, heb, isEng, letters, prev, pp, tH, out sr);
         } else {
             // Caps Lock: על המסך יש אותיות אנגליות גדולות, ואם Caps עדיין דולק גם תו סיום של אנגלית, גם בפריסה עברית
             string screen = ScreenOf(keys, isHeb);
@@ -664,7 +746,10 @@ public static class App {
 
         // מה שעל המסך עכשיו, לצורך ההקשר של המילה הבאה
         bool hebNow = l.auto ? l.convHeb : isHeb;
-        if (kind == 0 && tE == " " && hebNow && !blocked) prevWord = l.auto ? conv : heb;
+        if (kind == 0 && tE == " " && hebNow && !blocked) {
+            prevWord = l.auto ? conv : heb;
+            prevPrev = spelled && res.PrevFix != null ? res.PrevFix : prev;
+        }
 
         // חלון ההצעות: במצב אוטומטי רק כשיש עוד אפשרויות (ואז גם המילה המקורית), אחרת כל ההצעות
         List<string> opts = null;
@@ -1016,6 +1101,8 @@ public static class App {
             ignorePath = Path.Combine(dir, "ignore-words.txt");
             if (File.Exists(ignorePath)) foreach (var line in File.ReadAllLines(ignorePath)) { var w = line.Trim(); if (w.Length > 0) ignore.Add(w); } // באותיות גדולות = מילה שהוקלדה עם Caps Lock
             LoadFreq(Path.Combine(dir, "he-freq.txt"));
+            string pairsPath = Path.Combine(dir, "he-pairs.txt.gz");
+            Task.Run(() => { try { LoadPairs(pairsPath); } catch { } }); // ברקע, כדי לא לעכב את ההפעלה. עד שנטען: בלי צמדים
             settingsPath = Path.Combine(dir, "settings.txt");
             if (File.Exists(settingsPath)) foreach (var line in File.ReadAllLines(settingsPath)) {
                 // כבויים רק אם המשתמש כיבה
@@ -1118,20 +1205,28 @@ public static class App {
         foreach (char c in typed) keys.Add(CharToVk(HebToEng(c)));
         int[] k = keys.ToArray();
         SpellResult sr;
-        string r = DecidePlain(KeysToEng(k), KeysToHeb(k), false, LetterCount(k), null, " ", out sr);
+        string r = DecidePlain(KeysToEng(k), KeysToHeb(k), false, LetterCount(k), null, null, " ", out sr);
         return r == null ? "-" : (sr != null ? "spell:" : "") + r;
     }
     // ההצעות לחלון, מהסבירה ביותר, מופרדות בפסיק ("-" אם אין)
-    public static string SimulateOptions(string typed) {
+    public static string SimulateOptions(string typed) { return SimulateOptions(typed, null); }
+    // אותו דבר אחרי מילה קודמת (prev), שמשפיעה על הסדר לפי צמדי המילים
+    public static string SimulateOptions(string typed, string prev) {
         if (!Spell.Init()) return "NO SPELL";
-        SpellResult sr = SpellCheck(typed, null, " ");
+        SpellResult sr = SpellCheck(typed, prev, null, " ");
         return sr == null || sr.Options.Count == 0 ? "-" : string.Join(",", sr.Options);
     }
     // עם/אם: שתי מילים ותו הסיום אחרי השנייה. מחזיר את שתיהן אחרי התיקון, או "-"
     public static string SimulatePair(string prev, string cur, string term) {
+        string r = SimulateTriple(null, prev, cur, term);
+        return r.StartsWith("?") ? "-" : r;
+    }
+    // כמו SimulatePair, עם עוד מילה לפני (pp). הצעה בלי תיקון מוחזרת כ-"?הצעה"
+    public static string SimulateTriple(string pp, string prev, string cur, string term) {
         if (!Spell.Init()) return "NO SPELL";
-        SpellResult sr = SpellCheck(cur, prev, term);
-        if (sr == null || sr.Fix == null) return "-";
+        SpellResult sr = SpellCheck(cur, prev, pp, term);
+        if (sr == null) return "-";
+        if (sr.Fix == null) return sr.Options.Count > 0 ? "?" + sr.Options[0] : "-";
         return (sr.PrevFix ?? prev) + " " + sr.Fix;
     }
     public static void SetAutoFixForTest(bool on) { autoFixOn = on; }

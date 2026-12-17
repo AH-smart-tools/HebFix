@@ -6,6 +6,7 @@ $env:HEBFIX_TEST = '1'
 if (-not ('HebFixNS.App' -as [type])) { throw 'HebFix did not compile' }
 Write-Host 'Compiled OK'
 [HebFixNS.App]::LoadFreq((Join-Path (Split-Path $PSScriptRoot -Parent) 'src\he-freq.txt'))
+[HebFixNS.App]::LoadPairs((Join-Path (Split-Path $PSScriptRoot -Parent) 'src\he-pairs.txt.gz'))
 
 $cases = [ordered]@{ 'akuo' = 'שלום'; 'kt' = 'לא'; 't,' = 'את'; 'hello' = '-'; 'the' = '-'; 'file' = '-' }
 $first = [HebFixNS.App]::Simulate('akuo', $true, 2)
@@ -74,6 +75,20 @@ $pairCases = @(
 foreach ($c in $pairCases) {
     $got = [HebFixNS.App]::SimulatePair($c[0], $c[1], $c[2])
     if ($got -ne $c[3]) { Write-Host "FAIL pair $($c[0]) $($c[1])$($c[2]) -> $got (expected $($c[3]))"; $failed++ }
+}
+# עם / אם by word pairs: decided when the next word is typed, using the word before and the word after.
+# Columns: word before, עם/אם as typed, next word, expected ('?x' = only suggested in the bar)
+$tripleCases = @(
+    @('דיברתי', 'אם', 'אבא', 'עם אבא'), @('נפגשתי', 'אם', 'חברים', 'עם חברים'), @('שאלתי', 'עם', 'הוא', 'אם הוא'),
+    @('ביחד', 'אם', 'החברים', 'עם החברים'),
+    @('דיברתי', 'עם', 'אבא', '-'), @('לא', 'יודע', 'אם', '-'), @('יודע', 'עם', 'מי', '-'), @('אני', 'אם', 'אתה', '-'),
+    @('', 'אם', 'זאת', '-'),
+    @('לא', 'יודע', 'עם', '?אם')
+)
+foreach ($c in $tripleCases) {
+    $pp = if ($c[0]) { $c[0] } else { $null }
+    $got = [HebFixNS.App]::SimulateTriple($pp, $c[1], $c[2], ' ')
+    if ($got -ne $c[3]) { Write-Host "FAIL pairs $($c[0]) $($c[1]) $($c[2]) -> $got (expected $($c[3]))"; $failed++ }
 }
 # Auto-correct off: nothing is changed, but the suggestions are still offered
 [HebFixNS.App]::SetAutoFixForTest($false)
