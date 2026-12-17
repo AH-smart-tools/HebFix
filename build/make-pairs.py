@@ -19,10 +19,17 @@ BASE = 'https://storage.googleapis.com/books/ngrams/books/googlebooks-heb-all-2g
 FILES, FROM_YEAR, VOCAB, MIN_COUNT = 100, 1948, 30000, 200
 HEB = re.compile(r'^[\u05d0-\u05ea]+$')
 # Valid words that are easy to swap (CONFUSED in src/HebFix.ps1): every pair with them is kept, to decide by context.
-# Besides אם/עם and לא/לו, only sound-alike pairs that passed a check on real 3-word phrases (see the PR).
+# Besides אם/עם and לא/לו: sound-alike pairs, then pairs of swapped neighbouring letters (את/תא), all of which passed
+# a check on real 3-word phrases (see the PRs).
 CONFUSED_PAIRS = """אם עם לא לו ולא ולו
 את עת כל קל אין עין כך כח אשר עשר העם האם עליו אליו עליה אליה עלינו אלינו עליהם אליהם עלי אלי
-ראה רעה כבר חבר חיים קיים עשה אשה הכל החל אלו עלו שבת שבט לכם לחם אור עור שאר שער מעלה מאלה להביא להביע שבא שבע"""
+ראה רעה כבר חבר חיים קיים עשה אשה הכל החל אלו עלו שבת שבט לכם לחם אור עור שאר שער מעלה מאלה להביא להביע שבא שבע
+את תא אני אין מה הם שלך שכל יכול יוכל כאן אכן שאני שאין למה להם מי ים חושב חשוב כמה מכה אותה ואתה
+ואני ואין עוד ועד שלא שאל אתם אמת אותם ואתם שוב שבו בוא באו שום שמו שלום לשום שהם השם שהם שמה מדי מיד
+שנים נשים די יד שלהם שלמה לשם שלם עבור עברו עבור עובר בית בתי ואת אות ילד ליד לכל כלל ללא לאל בא אב
+זוכר זכור שנה שהן אוי ואי מהם ממה קשר שקר אליו אילו רב בר מכל מלך שאם אשם בהם במה ישר שיר עובדת עבודת
+שמי שים מוות מותו עבד בעד המלך מהלך השנים הנשים שומר שמור שגם גשם שינה שניה מאות אמות חומר חמור מאה אמה האב אהב
+מכות כמות אתו אות"""
 CONFUSED = set(CONFUSED_PAIRS.split())
 
 

@@ -392,16 +392,28 @@ public static class App {
         }
         // לפי צמדי המילים: המילה הקודמת היא אחת מהמילים שקל להחליף (עם/אם, לא/לו, כל/קל...),
         // ועכשיו רואים גם מה בא אחריה ("יודע אם" אבל "יודע עם מי", "אם חיים לו יגיע" -> "לא יגיע")
-        string op;
-        if (Confused.TryGetValue(prev, out op) && autoFixOn && cur != "זאת" && !KeepBefore.Contains(p + " " + cur) && PairsDecide(pp, prev, op, cur)) {
-            var r = new SpellResult(); r.Fix = cur; r.PrevFix = op;
-            return r;
+        List<string> alts;
+        if (Confused.TryGetValue(prev, out alts) && autoFixOn && cur != "זאת" && !KeepBefore.Contains(p + " " + cur)) {
+            // כמה אפשרויות (את: עת או תא): מבין אלה שמכריעות, זו שהכי נפוצה לפני המילה הבאה
+            string best = null;
+            foreach (string op in alts)
+                if (PairsDecide(pp, prev, op, cur) && (best == null || PairCount(op, cur) > PairCount(best, cur))) best = op;
+            if (best != null) {
+                var r = new SpellResult(); r.Fix = cur; r.PrevFix = best;
+                return r;
+            }
         }
         // המילה הנוכחית היא אחת מהן והמילה הקודמת מתאימה הרבה יותר לאפשרות השנייה: רק הצעה בחלון,
         // כי המילה הבאה עוד יכולה לשנות את התמונה. אם היא תכריע, התיקון יקרה כשהיא תוקלד
-        if (Confused.TryGetValue(cur, out op) && PairCount(prev, op) >= SuggestRatio * Math.Max(PairCount(prev, cur), PairMissing)) {
-            var r = new SpellResult(); r.Options.Add(op);
-            return r;
+        if (Confused.TryGetValue(cur, out alts)) {
+            string best = null;
+            foreach (string op in alts)
+                if (PairCount(prev, op) >= SuggestRatio * Math.Max(PairCount(prev, cur), PairMissing) &&
+                    (best == null || PairCount(prev, op) > PairCount(prev, best))) best = op;
+            if (best != null) {
+                var r = new SpellResult(); r.Options.Add(best);
+                return r;
+            }
         }
         return null;
     }
@@ -410,16 +422,29 @@ public static class App {
         "לו היה", "לו היו", "לו היתה", "לו הייתה", "לו הייתי", "לו היית", "לו היינו", "לו הייתם", "לא מעט"
     };
     // מילים תקינות שקל להחליף ביניהן בהקלדה, בזוגות. לכל אחת יש ב-he-pairs.txt.gz את כל הצירופים
-    // (אותה רשימה כמו CONFUSED_PAIRS ב-build/make-pairs.py). מלבד עם/אם ולא/לו, רק זוגות של אותיות
-    // שנשמעות אותו דבר, שעברו בדיקה על צירופים אמיתיים בלי כמעט תיקונים שגויים
+    // (אותה רשימה כמו CONFUSED_PAIRS ב-build/make-pairs.py). מלבד עם/אם ולא/לו: אותיות שנשמעות אותו דבר,
+    // ושתי אותיות סמוכות שהתחלפו. כל הזוגות עברו בדיקה על צירופים אמיתיים בלי כמעט תיקונים שגויים.
+    // מילה יכולה להופיע בכמה זוגות (את: עת, תא)
     const string ConfusedPairs = "אם עם לא לו ולא ולו " +
         "את עת כל קל אין עין כך כח אשר עשר העם האם עליו אליו עליה אליה עלינו אלינו עליהם אליהם עלי אלי " +
-        "ראה רעה כבר חבר חיים קיים עשה אשה הכל החל אלו עלו שבת שבט לכם לחם אור עור שאר שער מעלה מאלה להביא להביע שבא שבע";
-    static readonly Dictionary<string, string> Confused = BuildConfused();
-    static Dictionary<string, string> BuildConfused() {
-        var d = new Dictionary<string, string>();
+        "ראה רעה כבר חבר חיים קיים עשה אשה הכל החל אלו עלו שבת שבט לכם לחם אור עור שאר שער מעלה מאלה להביא להביע שבא שבע " +
+        // שתי אותיות סמוכות שהתחלפו (תא הדלת -> את הדלת)
+        "את תא אני אין מה הם שלך שכל יכול יוכל כאן אכן שאני שאין למה להם מי ים חושב חשוב כמה מכה אותה ואתה " +
+        "ואני ואין עוד ועד שלא שאל אתם אמת אותם ואתם שוב שבו בוא באו שום שמו שלום לשום שהם השם שהם שמה מדי מיד " +
+        "שנים נשים די יד שלהם שלמה לשם שלם עבור עברו עבור עובר בית בתי ואת אות ילד ליד לכל כלל ללא לאל בא אב " +
+        "זוכר זכור שנה שהן אוי ואי מהם ממה קשר שקר אליו אילו רב בר מכל מלך שאם אשם בהם במה ישר שיר עובדת עבודת " +
+        "שמי שים מוות מותו עבד בעד המלך מהלך השנים הנשים שומר שמור שגם גשם שינה שניה מאות אמות חומר חמור מאה אמה האב אהב " +
+        "מכות כמות אתו אות";
+    static readonly Dictionary<string, List<string>> Confused = BuildConfused();
+    static Dictionary<string, List<string>> BuildConfused() {
+        var d = new Dictionary<string, List<string>>();
         string[] w = ConfusedPairs.Split(' ');
-        for (int i = 0; i + 1 < w.Length; i += 2) { d[w[i]] = w[i + 1]; d[w[i + 1]] = w[i]; }
+        Action<string, string> add = (a, b) => {
+            List<string> l;
+            if (!d.TryGetValue(a, out l)) { l = new List<string>(); d[a] = l; }
+            if (!l.Contains(b)) l.Add(b);
+        };
+        for (int i = 0; i + 1 < w.Length; i += 2) { add(w[i], w[i + 1]); add(w[i + 1], w[i]); }
         return d;
     }
 
