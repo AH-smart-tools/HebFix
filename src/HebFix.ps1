@@ -414,7 +414,10 @@ public static class App {
 
         SwitchLayout(l.convHeb);
         Replace(keys.Length, l.conv, tE == null ? vk : 0, l.caps);
-        Notify(l.caps ? "Caps Lock כובה. תוקן ל: " + fix : "תוקן ל: " + fix);
+        string msg = "תוקן ל: " + fix;
+        if (l.convHeb != l.origHeb) msg += "\n" + (l.convHeb ? "המקלדת הוחלפה לעברית" : "המקלדת הוחלפה לאנגלית");
+        if (l.caps) msg += "\n" + "Caps Lock כובה";
+        Notify(msg);
         return true; // מקש הסיום נבלע ונשלח מחדש אחרי התיקון
     }
 
