@@ -6,6 +6,7 @@ $env:HEBFIX_TEST = '1'
 if (-not ('HebFixNS.App' -as [type])) { throw 'HebFix did not compile' }
 Write-Host 'Compiled OK'
 [HebFixNS.App]::LoadFreq((Join-Path (Split-Path $PSScriptRoot -Parent) 'src\he-freq.txt'))
+[HebFixNS.App]::LoadPairs((Join-Path (Split-Path $PSScriptRoot -Parent) 'src\he-pairs.txt.gz'))
 
 $cases = [ordered]@{ 'akuo' = 'שלום'; 'kt' = 'לא'; 't,' = 'את'; 'hello' = '-'; 'the' = '-'; 'file' = '-' }
 $first = [HebFixNS.App]::Simulate('akuo', $true, 2)
@@ -48,6 +49,8 @@ $spellCases = [ordered]@{
     'להביר' = 'spell:להביא'; 'עכשוי' = 'spell:עכשיו'; 'שלומ' = 'spell:שלום'
     # common typo that the Windows spell checker accepts: fixed from a short built-in list
     'שחכתי' = 'spell:שכחתי'; 'שחכנו' = 'spell:שכחנו'
+    # double-yod spelling that Windows rejects but both frequency lists know: kept in the user's style
+    'פרוייקטם' = 'spell:פרוייקטים'; 'פרויקטם' = 'spell:פרויקטים'
     # slang, names, loanwords, laughter: left alone
     'חחח' = '-'; 'וואטסאפ' = '-'; 'פייסבוק' = '-'; 'דשבורד' = '-'; 'טיקטוק' = '-'
     # valid words: left alone
@@ -74,6 +77,25 @@ $pairCases = @(
 foreach ($c in $pairCases) {
     $got = [HebFixNS.App]::SimulatePair($c[0], $c[1], $c[2])
     if ($got -ne $c[3]) { Write-Host "FAIL pair $($c[0]) $($c[1])$($c[2]) -> $got (expected $($c[3]))"; $failed++ }
+}
+# עם / אם by word pairs: decided when the next word is typed, using the word before and the word after.
+# Columns: word before, עם/אם as typed, next word, expected ('?x' = only suggested in the bar)
+$tripleCases = @(
+    @('דיברתי', 'אם', 'אבא', 'עם אבא'), @('נפגשתי', 'אם', 'חברים', 'עם חברים'), @('שאלתי', 'עם', 'הוא', 'אם הוא'),
+    @('ביחד', 'אם', 'החברים', 'עם החברים'),
+    @('דיברתי', 'עם', 'אבא', '-'), @('לא', 'יודע', 'אם', '-'), @('יודע', 'עם', 'מי', '-'), @('אני', 'אם', 'אתה', '-'),
+    @('', 'אם', 'זאת', '-'),
+    @('לא', 'יודע', 'עם', '?אם'),
+    # לא / לו the same way; hypothetical לו היה and the idiom לא מעט are kept
+    @('חיים', 'לו', 'יגיע', 'לא יגיע'), @('אני', 'לו', 'יודע', 'לא יודע'), @('נתתי', 'לא', 'את', 'לו את'),
+    @('הוא', 'לא', 'אמר', '-'), @('כי', 'לו', 'היה', '-'), @('יש', 'לא', 'מעט', '-'), @('אם', 'חיים', 'לו', '?לא'),
+    # other sound-alike pairs (כל/קל, אין/עין, עליו/אליו...)
+    @('יותר', 'כל', 'לי', 'קל לי'), @('זה', 'קל', 'מאוד', '-'), @('אני', 'אין', 'לי', '-'), @('אני', 'לא', 'רואה', '-')
+)
+foreach ($c in $tripleCases) {
+    $pp = if ($c[0]) { $c[0] } else { $null }
+    $got = [HebFixNS.App]::SimulateTriple($pp, $c[1], $c[2], ' ')
+    if ($got -ne $c[3]) { Write-Host "FAIL pairs $($c[0]) $($c[1]) $($c[2]) -> $got (expected $($c[3]))"; $failed++ }
 }
 # Auto-correct off: nothing is changed, but the suggestions are still offered
 [HebFixNS.App]::SetAutoFixForTest($false)
