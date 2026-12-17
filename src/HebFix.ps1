@@ -1,5 +1,6 @@
 ﻿# HebFix __VERSION__
 # HebFix - תיקון אוטומטי של עברית שהוקלדה במקלדת אנגלית (ולהפך)
+# וגם תיקון כתיב בסגנון מקלדת טלפון: תיקון למילה הסבירה ביותר וחלון הצעות בתחתית המסך
 # הכל רץ מקומית: בדיקת האיות של Windows, ללא רשת, ללא כתיבת הקלדות לדיסק.
 #
 # הפעלה:
@@ -184,43 +185,190 @@ public static class App {
         return 0;
     }
 
-    // מילה רגילה (בלי Caps Lock): תיקון פריסה, ואם לא היה כזה, תיקון כתיב. מחזיר את התיקון או null
-    static string DecidePlain(string eng, string heb, bool engLayout, int letters, out bool spelled) {
-        spelled = false;
+    // מילה רגילה (בלי Caps Lock): תיקון פריסה, ואם לא היה כזה, תיקון כתיב.
+    // מחזיר את התיקון האוטומטי או null. sr = תוצאת בדיקת הכתיב (הצעות לחלון), או null
+    static string DecidePlain(string eng, string heb, bool engLayout, int letters, string prev, string term, out SpellResult sr) {
+        sr = null;
         int t = Decide(eng, heb, engLayout, letters);
         if (t != 0) return t == 1 ? heb : eng;
         if (engLayout || !spellOn || ignore.Contains(eng)) return null;
-        string s = SpellFix(heb);
-        spelled = s != null;
-        return s;
+        sr = SpellCheck(heb, prev, term);
+        return sr == null ? null : sr.Fix;
     }
 
-    // ---------- תיקון כתיב: אותיות שנשמעות אותו דבר ----------
-    // מילה שבודק האיות דוחה: מחליפים אות אחת בתוך קבוצה, ומתקנים רק אם יוצאת בדיוק מילה תקינה אחת
-    static bool spellOn = true;
+    // ---------- תיקון כתיב ----------
+    // מילה שבודק האיות של Windows דוחה: מייצרים מילים קרובות (טעות אחת), משאירים רק מילים תקינות,
+    // ומדרגים לפי שכיחות ולפי סוג הטעות. הכי סבירה מתוקנת אוטומטית, והשאר מוצעות בחלון בתחתית המסך.
+    static bool spellOn = true;   // תיקון כתיב פעיל
+    static bool autoFixOn = true; // לתקן אוטומטית. כבוי: רק להציע בחלון, בלי לשנות את המילה
+    const int MaxOptions = 4;     // הצעות בחלון
+    const int KnownFreq = 30;     // מילה ששכיחה לפחות כך ברשימת השכיחות נחשבת תקינה (סלנג, שמות)
+    const int AutoFreq = 3;       // תיקון אוטומטי רק למילה שמופיעה ברשימת השכיחות לפחות כך
+    static Dictionary<string, int> freq = new Dictionary<string, int>();
+
+    // סוג הטעות, מהסביר לפחות סביר
+    enum Edit { Final, Sound, Adjacent, Transpose, Extra, MissingVowel, Missing }
+    class Cand { public string Word; public Edit Kind; public double Score; }
+    public class SpellResult {
+        public string Fix;        // התיקון האוטומטי, או null
+        public string PrevFix;    // תיקון של המילה הקודמת (עם/אם), או null
+        public List<string> Options = new List<string>(); // ההצעות, מהסבירה ביותר
+    }
+
     static readonly string[] SoundGroups = { "כקח", "תט", "אע", "סש" };
-    static string SpellFix(string w) {
-        if (w.Length < 3 || ignore.Contains(w)) return null;
-        foreach (char c in w) if (c < 'א' || c > 'ת') return null;
-        for (int i = 2; i < w.Length; i++) if (w[i] == w[i - 1] && w[i] == w[i - 2]) return null; // חחח, ההה
-        if (Spell.HeOk(w)) return null;
-        string found = null;
+    const string Finals = "ךםןףץ", NonFinals = "כמנפצ";
+    const string Letters = "אבגדהוזחטיכלמנסעפצקרשת";
+    static char Base(char c) { int f = Finals.IndexOf(c); return f >= 0 ? NonFinals[f] : c; }
+    static bool IsHebLetter(char c) { return c >= 'א' && c <= 'ת'; }
+    // אות סופית רק בסוף מילה
+    static string FixFinals(string w) {
+        var a = w.ToCharArray();
+        for (int i = 0; i < a.Length; i++) {
+            if (i < a.Length - 1) a[i] = Base(a[i]);
+            else { int n = NonFinals.IndexOf(a[i]); if (n >= 0) a[i] = Finals[n]; }
+        }
+        return new string(a);
+    }
+
+    // מקשים סמוכים בפריסה העברית (לפי מיקום המקש במקלדת)
+    static readonly Dictionary<char, string> Near = BuildNear();
+    static Dictionary<char, string> BuildNear() {
+        string[] rows = { "qwertyuiop", "asdfghjkl;", "zxcvbnm,./" };
+        var d = new Dictionary<char, string>();
+        for (int r = 0; r < 3; r++) for (int i = 0; i < rows[r].Length; i++) {
+            char h = EngToHeb(rows[r][i]);
+            if (!IsHebLetter(h)) continue;
+            var sb = new StringBuilder();
+            int[,] around = { { r, i - 1 }, { r, i + 1 }, { r - 1, i }, { r - 1, i + 1 }, { r + 1, i - 1 }, { r + 1, i } };
+            for (int j = 0; j < 6; j++) {
+                int rr = around[j, 0], ii = around[j, 1];
+                if (rr < 0 || rr > 2 || ii < 0 || ii >= rows[rr].Length) continue;
+                char n = EngToHeb(rows[rr][ii]);
+                if (IsHebLetter(n)) sb.Append(n);
+            }
+            d[h] = sb.ToString();
+        }
+        return d;
+    }
+
+    static int Freq(string w) { int f; return freq.TryGetValue(w, out f) ? f : 0; }
+    static bool HeValid(string w) { return Freq(w) >= KnownFreq || Spell.HeOk(w); }
+
+    // לא מציעים קללות (רשימת השכיחות לקוחה מכתוביות)
+    static readonly string[] RudeParts = { "זיין", "זדיין", "שרמוט", "זונה" };
+    static bool Rude(string w) { foreach (string r in RudeParts) if (w.Contains(r)) return true; return false; }
+
+    // כל המילים התקינות במרחק טעות אחת
+    static List<Cand> Candidates(string w) {
+        var seen = new HashSet<string> { w };
+        var list = new List<Cand>();
+        bool haveFreq = freq.Count > 0;
+        Action<string, Edit> add = (n, kind) => {
+            n = FixFinals(n);
+            if (n.Length < 2 || !seen.Add(n) || ignore.Contains(n)) return;
+            // טעויות שמייצרות הרבה מועמדים: רק מילים מרשימת השכיחות (מהיר, ופחות מילים נדירות)
+            if (kind > Edit.Sound && haveFreq && Freq(n) == 0) return;
+            if (!Spell.HeOk(n) || Rude(n)) return; // מילון Windows בלבד: שמות וסלנג מרשימת השכיחות לא מוצעים
+            list.Add(new Cand { Word = n, Kind = kind });
+        };
+        add(w, Edit.Final); // אות סופית באמצע מילה, או רגילה בסוף
         for (int i = 0; i < w.Length; i++) {
-            bool end = i == w.Length - 1;
-            char c = w[i] == 'ך' ? 'כ' : w[i];
+            char c = Base(w[i]);
             foreach (string g in SoundGroups) {
                 if (g.IndexOf(c) < 0) continue;
-                foreach (char b0 in g) {
-                    if (b0 == c) continue;
-                    char b = end && b0 == 'כ' ? 'ך' : b0; // בסוף מילה: אות סופית
-                    string n = w.Substring(0, i) + b + w.Substring(i + 1);
-                    if (n == found || !Spell.HeOk(n)) continue;
-                    if (found != null) return null; // יותר מאפשרות אחת: לא נוגעים
-                    found = n;
-                }
+                foreach (char b in g) if (b != c) add(w.Substring(0, i) + b + w.Substring(i + 1), Edit.Sound);
             }
         }
-        return found;
+        for (int i = 0; i < w.Length; i++) {
+            string near;
+            if (Near.TryGetValue(w[i], out near)) foreach (char b in near) add(w.Substring(0, i) + b + w.Substring(i + 1), Edit.Adjacent);
+        }
+        for (int i = 0; i + 1 < w.Length; i++)
+            if (w[i] != w[i + 1]) add(w.Substring(0, i) + w[i + 1] + w[i] + w.Substring(i + 2), Edit.Transpose);
+        for (int i = 0; i < w.Length; i++) add(w.Remove(i, 1), Edit.Extra);
+        for (int i = 0; i <= w.Length; i++)
+            foreach (char b in Letters) add(w.Insert(i, b.ToString()), b == 'ו' || b == 'י' ? Edit.MissingVowel : Edit.Missing);
+        return list;
+    }
+
+    // ---------- דירוג ----------
+    // שלב 1: שכיחות המילה + סוג הטעות. שלב 2 (צמדי מילים) יוסיף כאן ניקוד לפי prev, בלי לשנות את שאר הקוד
+    static double Score(Cand c, string prev) {
+        return Math.Log(Freq(c.Word) + 1) + EditBonus(c.Kind);
+    }
+    static double EditBonus(Edit k) {
+        switch (k) {
+            case Edit.Final: return 4;
+            case Edit.Sound: return 2.5;
+            case Edit.Adjacent: return 2;
+            case Edit.Transpose: return 1.5;
+            case Edit.MissingVowel: return 1.5;
+            case Edit.Extra: return 1;
+        }
+        return 0.5;
+    }
+
+    static SpellResult SpellCheck(string w, string prev, string term) {
+        if (ignore.Contains(w)) return null;
+        foreach (char c in w) if (!IsHebLetter(c)) return null;
+        SpellResult ctx = ContextFix(prev, w, term);
+        if (ctx != null) return ctx;
+        if (w.Length < 3) return null;
+        for (int i = 2; i < w.Length; i++) if (w[i] == w[i - 1] && w[i] == w[i - 2]) return null; // חחח, ההה
+        if (HeValid(w)) return null;
+        List<Cand> cands = Candidates(w);
+        if (cands.Count == 0) return null;
+        foreach (Cand c in cands) c.Score = Score(c, prev);
+        cands.Sort((a, b) => b.Score.CompareTo(a.Score));
+        var r = new SpellResult();
+        for (int i = 0; i < cands.Count && i < MaxOptions; i++) r.Options.Add(cands[i].Word);
+        Cand top = cands[0];
+        // בטוחים מספיק: המילה שכיחה, או שיש רק אפשרות אחת והיא אות סופית או אות שנשמעת אותו דבר
+        bool sure = (freq.Count > 0 && Freq(top.Word) >= AutoFreq) || (cands.Count == 1 && top.Kind <= Edit.Sound);
+        if (sure && autoFixOn) r.Fix = top.Word;
+        return r;
+    }
+
+    // ---------- עם / אם ----------
+    // שתי המילים תקינות, ולכן רק צירופים ברורים. ו בתחילת המילה נשמרת (ואם כן, ועם זאת)
+    // המילה הנוכחית לפי הקודמת: "ביחד אם" -> "ביחד עם"
+    static readonly Dictionary<string, string> CurRules = new Dictionary<string, string> {
+        { "ביחד|אם", "עם" }, { "יחד|אם", "עם" }, { "בשיתוף|אם", "עם" }, { "להתמודד|אם", "עם" }
+    };
+    // המילה הקודמת לפי הנוכחית: "עם כן" -> "אם כן". "אם זאת" רק לפני פסיק ("עם זאת," אבל "אם זאת האמת")
+    static readonly Dictionary<string, string> PrevRules = new Dictionary<string, string> {
+        { "עם|כן", "אם" }, { "עם|כי", "אם" }, { "עם|ככה", "אם" }, { "אם|זאת,", "עם" }
+    };
+    static string NoVav(string w, out string vav) {
+        vav = w.Length > 2 && w[0] == 'ו' ? "ו" : "";
+        return w.Substring(vav.Length);
+    }
+    static SpellResult ContextFix(string prev, string cur, string term) {
+        if (prev == null || ignore.Contains(prev + " " + cur)) return null;
+        string pv, cv, rep;
+        string p = NoVav(prev, out pv), c = NoVav(cur, out cv);
+        if ((c == "אם" || c == "עם") && CurRules.TryGetValue(p + "|" + c, out rep)) {
+            var r = new SpellResult(); r.Options.Add(cv + rep);
+            if (autoFixOn) r.Fix = cv + rep;
+            return r;
+        }
+        if ((p == "אם" || p == "עם") && autoFixOn &&
+            (PrevRules.TryGetValue(p + "|" + cur, out rep) || (term == "," && PrevRules.TryGetValue(p + "|" + cur + ",", out rep)))) {
+            var r = new SpellResult(); r.Fix = cur; r.PrevFix = pv + rep;
+            return r;
+        }
+        return null;
+    }
+
+    public static void LoadFreq(string path) {
+        if (!File.Exists(path)) return;
+        var d = new Dictionary<string, int>();
+        foreach (string line in File.ReadAllLines(path, Encoding.UTF8)) {
+            if (line.Length == 0 || line[0] == '#') continue;
+            int sp = line.IndexOf(' '); int n;
+            if (sp > 0 && int.TryParse(line.Substring(sp + 1), out n)) d[line.Substring(0, sp)] = n;
+        }
+        freq = d;
     }
 
     // ---------- Caps Lock ----------
@@ -296,7 +444,8 @@ public static class App {
     static List<int> buf = new List<int>();
     static IntPtr wordWnd;
     // orig = מה שהוקלד, conv = הגרסה המומרת. שניהם כולל תו הסיום
-    class Last { public string orig, conv, key; public bool origHeb, convHeb, auto, caps; }
+    class Last { public string orig, conv, key, term, word; public bool origHeb, convHeb, auto, caps, spell; public int[] keys; }
+    static string prevWord; // המילה העברית הקודמת, אם אחריה רווח (רק לכללי עם/אם, בזיכרון בלבד)
     static Last last;
     static HashSet<string> ignore = new HashSet<string>();
     static string ignorePath;
@@ -329,7 +478,7 @@ public static class App {
         return false;
     }
 
-    static void ResetAll() { buf.Clear(); last = null; wordWnd = IntPtr.Zero; }
+    static void ResetAll() { buf.Clear(); last = null; prevWord = null; wordWnd = IntPtr.Zero; HideBar(); }
 
     // ---------- שליחת הקלדות ----------
     static INPUT Key(ushort vk, ushort scan, uint flags) {
@@ -372,7 +521,8 @@ public static class App {
     static IntPtr MsCallback(int nCode, IntPtr wParam, IntPtr lParam) {
         if (nCode >= 0) {
             int m = wParam.ToInt32();
-            if (m == 0x201 || m == 0x204 || m == 0x207) ResetAll();
+            // לחיצה על חלון ההצעות לא מאפסת את המצב (הלחיצה עצמה בוחרת הצעה)
+            if ((m == 0x201 || m == 0x204 || m == 0x207) && !(BarShown() && bar.Bounds.Contains(Cursor.Position))) ResetAll();
         }
         return CallNextHookEx(IntPtr.Zero, nCode, wParam, lParam);
     }
@@ -381,7 +531,13 @@ public static class App {
         bool shift = Dn(0x10), ctrl = Dn(0x11), alt = Dn(0x12), win = Dn(0x5B) || Dn(0x5C);
         if (vk == 0x20 && ctrl && shift && !alt && !win) {
             if (paused) return false;
+            HideBar();
             HotkeyAsync();
+            return true;
+        }
+        // Ctrl+Shift+1..4: בחירת הצעה מהחלון שבתחתית המסך
+        if (ctrl && shift && !alt && !win && vk >= 0x31 && vk < 0x31 + MaxOptions + 1 && !paused && BarShown()) {
+            PickAsync(vk - 0x31);
             return true;
         }
         if (paused) return false;
@@ -392,10 +548,24 @@ public static class App {
         if (vk >= 0xA6 && vk <= 0xB7) return false; // מקשי מדיה
 
         IntPtr fg = GetForegroundWindow();
-        if (fg != wordWnd) { buf.Clear(); last = null; wordWnd = fg; }
+        if (fg != wordWnd) { ResetAll(); wordWnd = fg; }
+
+        // Backspace מיד אחרי תיקון כתיב אוטומטי: מחזיר את מה שהוקלד, בלי תו הסיום, וממשיכים את המילה
+        if (vk == 0x08 && last != null && last.auto && last.spell && buf.Count == 0) {
+            Last l = last; last = null; HideBar();
+            Replace(l.conv.Length, l.orig.Substring(0, l.orig.Length - l.term.Length), 0);
+            ignore.Add(l.key); // עד היציאה מ-HebFix לא מתקנים שוב את המילה הזו (Ctrl+Shift+Space שומר לתמיד)
+            buf.AddRange(l.keys);
+            prevWord = null;
+            return true;
+        }
         last = null;
 
-        if (vk == 0x08) { if (buf.Count > 0) buf.RemoveAt(buf.Count - 1); return false; }
+        if (vk == 0x08) {
+            if (buf.Count > 0) buf.RemoveAt(buf.Count - 1);
+            else { prevWord = null; HideBar(); } // חוזרים למילה הקודמת: ההקשר וההצעות כבר לא נכונים
+            return false;
+        }
         if (IsTerminator(vk, shift)) return OnTerminator(vk, shift, fg);
         if (IsWordKey(vk)) {
             bool caps = (GetKeyState(0x14) & 1) != 0;
@@ -403,12 +573,14 @@ public static class App {
             return false;
         }
         if (IsPrintable(vk)) { buf.Add(-1); return false; }
-        buf.Clear();
+        buf.Clear(); prevWord = null; HideBar(); // חצים, Delete וכו': הסמן זז
         return false;
     }
 
     static bool OnTerminator(int vk, bool shift, IntPtr fg) {
         int[] keys = buf.ToArray(); buf.Clear();
+        string prev = prevWord; prevWord = null;
+        HideBar();
         if (keys.Length == 0 || Array.IndexOf(keys, -1) >= 0) return false;
         int kind = CapsKind(keys);
         if (kind == 3) return false;
@@ -424,12 +596,12 @@ public static class App {
         var l = new Last(); l.origHeb = isHeb;
         Func<string> decide;   // מחזיר את המילה המתוקנת, או null
         string manual;         // ההמרה ל-Ctrl+Shift+Space אם לא תוקן אוטומטית
-        bool spelled = false;  // תיקון כתיב (המילה נשארת בעברית)
+        SpellResult sr = null; // תיקון כתיב או הצעות (המילה נשארת בעברית)
         if (kind == 0) {
             l.orig = isEng ? eng + tE : heb + tH;
             l.key = eng;
             manual = isEng ? heb : eng;
-            decide = () => DecidePlain(eng, heb, isEng, letters, out spelled);
+            decide = () => DecidePlain(eng, heb, isEng, letters, prev, tH, out sr);
         } else {
             // Caps Lock: על המסך יש אותיות אנגליות גדולות, ואם Caps עדיין דולק גם תו סיום של אנגלית, גם בפריסה עברית
             string screen = ScreenOf(keys, isHeb);
@@ -441,25 +613,52 @@ public static class App {
         }
 
         string fix = null;
-        if (!IsBlocked(fg)) {
+        SpellResult res = null;
+        bool blocked = IsBlocked(fg);
+        if (!blocked) {
             var task = Task.Run(decide); // בדיקת איות מחוץ ל-hook
-            if (task.Wait(400)) fix = task.Result;
+            if (task.Wait(400)) { fix = task.Result; res = sr; } // אם הבדיקה לא הסתיימה בזמן, אין תיקון
         }
         l.auto = fix != null;
-        spelled = spelled && l.auto; // אם הבדיקה לא הסתיימה בזמן, אין תיקון
-        if (spelled) l.key = heb;    // ביטול נכנס לרשימת ההתעלמות כמילה העברית שהוקלדה
+        bool spelled = res != null;
+        l.spell = spelled && l.auto;
+        if (spelled) { l.key = heb; l.keys = keys; l.term = tH; l.word = heb; }
         string conv = fix ?? manual;
-        l.convHeb = spelled || conv == heb;
+        l.convHeb = l.spell || conv == heb;
         l.conv = conv + (l.convHeb ? tH : tE);
+        int back = keys.Length;
+        if (spelled && res.PrevFix != null) {
+            // עם/אם במילה הקודמת: מחליפים את שתי המילים
+            l.orig = prev + " " + l.orig;
+            l.conv = res.PrevFix + " " + l.conv;
+            l.key = prev + " " + heb;
+            back += prev.Length + 1;
+        }
         if (tE != null) last = l;
+
+        // מה שעל המסך עכשיו, לצורך ההקשר של המילה הבאה
+        bool hebNow = l.auto ? l.convHeb : isHeb;
+        if (kind == 0 && tE == " " && hebNow && !blocked) prevWord = l.auto ? conv : heb;
+
+        // חלון ההצעות: במצב אוטומטי רק כשיש עוד אפשרויות (ואז גם המילה המקורית), אחרת כל ההצעות
+        List<string> opts = null;
+        if (spelled && res.PrevFix == null && tE != null) {
+            opts = new List<string>();
+            foreach (string o in res.Options) if (o != fix) opts.Add(o);
+            if (l.auto && opts.Count == 0) opts = null;
+        }
+        if (opts != null) ShowBar(l, opts, fg);
+
         if (!l.auto) return false;
 
         SwitchLayout(l.convHeb);
-        Replace(keys.Length, l.conv, tE == null ? vk : 0, l.caps);
-        string msg = (spelled ? "תיקון כתיב: " : "תוקן ל: ") + fix;
-        if (l.convHeb != l.origHeb) msg += "\n" + (l.convHeb ? "המקלדת הוחלפה לעברית" : "המקלדת הוחלפה לאנגלית");
-        if (l.caps) msg += "\n" + "Caps Lock כובה";
-        Notify(msg);
+        Replace(back, l.conv, tE == null ? vk : 0, l.caps);
+        if (opts == null) {
+            string msg = (spelled ? "תיקון כתיב: " : "תוקן ל: ") + (res != null && res.PrevFix != null ? res.PrevFix + " " + fix : fix);
+            if (l.convHeb != l.origHeb) msg += "\n" + (l.convHeb ? "המקלדת הוחלפה לעברית" : "המקלדת הוחלפה לאנגלית");
+            if (l.caps) msg += "\n" + "Caps Lock כובה";
+            Notify(msg);
+        }
         return true; // מקש הסיום נבלע ונשלח מחדש אחרי התיקון
     }
 
@@ -469,6 +668,7 @@ public static class App {
             for (int i = 0; i < 150 && (Dn(0x10) || Dn(0x11) || Dn(0x12)); i++) await Task.Delay(20);
             IntPtr fg = GetForegroundWindow();
             if (fg != wordWnd) { buf.Clear(); last = null; }
+            prevWord = null;
 
             if (buf.Count > 0) {
                 int[] keys = buf.ToArray(); buf.Clear();
@@ -594,6 +794,115 @@ public static class App {
             } catch { }
         }));
     }
+    // ---------- חלון הצעות חצי שקוף בתחתית המסך ----------
+    // לא לוקח פוקוס: לחיצה על הצעה מחליפה את המילה בחלון שבו מקלידים. גם Ctrl+Shift+1..4
+    static BarForm bar;
+    static Last barFor;              // המילה שההצעות שייכות לה
+    static List<string> barOptions;  // ההצעות, ובמצב אוטומטי בסוף גם המילה המקורית
+
+    static bool BarShown() { return barFor != null && bar != null && bar.Visible; }
+    static void HideBar() {
+        barFor = null;
+        if (bar != null && bar.Visible) { try { bar.Hide(); } catch { } }
+    }
+    static void ShowBar(Last l, List<string> opts, IntPtr fg) {
+        if (ui == null) return;
+        var all = new List<string>(opts);
+        if (l.auto) all.Add(l.word); // המילה כפי שהוקלדה, לביטול התיקון
+        barFor = l; barOptions = all;
+        Rectangle area = Screen.FromHandle(fg).WorkingArea;
+        bool auto = l.auto;
+        ui.BeginInvoke(new Action(() => {
+            try {
+                if (barFor != l) return;
+                if (bar == null || bar.IsDisposed) bar = new BarForm();
+                bar.ShowOptions(all, auto, area);
+            } catch { }
+        }));
+    }
+
+    static async void PickAsync(int idx) {
+        try {
+            for (int i = 0; i < 150 && (Dn(0x10) || Dn(0x11) || Dn(0x12)); i++) await Task.Delay(20);
+            Pick(idx);
+        } catch { }
+    }
+    // מחליפים את המילה בהצעה. אם כבר התחילו להקליד את המילה הבאה, מקלידים אותה מחדש אחרי ההצעה
+    static void Pick(int idx) {
+        Last l = barFor;
+        if (l == null || barOptions == null || idx >= barOptions.Count) return;
+        HideBar();
+        IntPtr fg = GetForegroundWindow();
+        if (fg != wordWnd) return;
+        foreach (int k in buf) if (k < 0 || (k & (SH | CP)) != 0) return;
+        int[] typed = buf.ToArray();
+        string tail = LangOf(fg) == 0x0D ? KeysToHeb(typed) : KeysToEng(typed);
+        string screen = l.auto ? l.conv : l.orig;
+        string w = barOptions[idx];
+        Replace(screen.Length + typed.Length, w + l.term + tail, 0);
+        bool original = w == l.word;
+        if (original) AddIgnore(l.word); // המשתמש בחר במילה שהקליד: לא לתקן אותה שוב
+        l.conv = w + l.term; l.convHeb = true; l.auto = !original; l.spell = l.auto;
+        if (l.auto) l.orig = l.word + l.term;
+        if (typed.Length == 0) { last = original ? null : l; prevWord = l.term == " " ? w : null; }
+    }
+
+    class BarForm : Form {
+        readonly FlowLayoutPanel panel;
+        readonly System.Windows.Forms.Timer timer;
+        static readonly Color Back = Color.FromArgb(30, 30, 30), Item = Color.FromArgb(62, 62, 62), Hover = Color.FromArgb(0, 102, 204);
+        public BarForm() {
+            FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual;
+            BackColor = Back; Opacity = 0.85; TopMost = true;
+            panel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, WrapContents = false,
+                                          Padding = new Padding(6), BackColor = Back };
+            Controls.Add(panel);
+            timer = new System.Windows.Forms.Timer { Interval = 12000 };
+            timer.Tick += delegate { timer.Stop(); HideBar(); };
+        }
+        protected override bool ShowWithoutActivation { get { return true; } }
+        protected override CreateParams CreateParams {
+            get { var p = base.CreateParams; p.ExStyle |= 0x08000000 | 0x80 | 0x8; return p; } // NOACTIVATE | TOOLWINDOW | TOPMOST
+        }
+        protected override void WndProc(ref Message m) {
+            if (m.Msg == 0x21) { m.Result = (IntPtr)3; return; } // WM_MOUSEACTIVATE -> MA_NOACTIVATE
+            base.WndProc(ref m);
+        }
+        Label Add(string text, Color fore, float size, Action click) {
+            var lb = new Label { AutoSize = true, Text = text, ForeColor = fore, BackColor = click != null ? Item : Back,
+                                 Font = new Font("Segoe UI", size), Padding = new Padding(10, 6, 10, 6), Margin = new Padding(4),
+                                 RightToLeft = RightToLeft.Yes };
+            if (click != null) {
+                lb.Cursor = Cursors.Hand;
+                lb.Click += delegate { click(); };
+                lb.MouseEnter += delegate { lb.BackColor = Hover; };
+                lb.MouseLeave += delegate { lb.BackColor = Item; };
+            }
+            panel.Controls.Add(lb);
+            return lb;
+        }
+        public void ShowOptions(List<string> opts, bool auto, Rectangle area) {
+            panel.SuspendLayout();
+            foreach (Control c in panel.Controls) c.Dispose();
+            panel.Controls.Clear();
+            for (int i = 0; i < opts.Count; i++) {
+                int idx = i;
+                bool original = auto && i == opts.Count - 1;
+                Add((i + 1) + "  " + (original ? "\u201D" + opts[i] + "\u201C" : opts[i]), original ? Color.Silver : Color.White, 12f,
+                    delegate { Pick(idx); });
+            }
+            Add("Ctrl+Shift+מספר", Color.Gray, 8.5f, null);
+            Add("\u2715", Color.Gray, 10f, delegate { HideBar(); });
+            panel.ResumeLayout();
+            int w = panel.Padding.Horizontal, h = 0;
+            foreach (Control c in panel.Controls) { Size s = c.PreferredSize; w += s.Width + c.Margin.Horizontal; h = Math.Max(h, s.Height + c.Margin.Vertical); }
+            Size = new Size(w, h + panel.Padding.Vertical);
+            Location = new Point(area.Left + (area.Width - Width) / 2, area.Bottom - Height - 24);
+            if (!Visible) Show();
+            timer.Stop(); timer.Start();
+        }
+    }
+
     static ToolStripMenuItem spellItem;
     static void SetNotify(bool on) {
         notifyOn = on;
@@ -605,9 +914,16 @@ public static class App {
         if (spellItem != null) spellItem.Checked = on;
         SaveSettings();
     }
+    static ToolStripMenuItem autoFixItem;
+    static void SetAutoFix(bool on) {
+        autoFixOn = on;
+        if (autoFixItem != null) autoFixItem.Checked = on;
+        SaveSettings();
+    }
     static void SaveSettings() {
         if (settingsPath == null) return;
-        try { File.WriteAllText(settingsPath, "notify=" + (notifyOn ? "1" : "0") + Environment.NewLine + "spell=" + (spellOn ? "1" : "0") + Environment.NewLine); } catch { }
+        try { File.WriteAllText(settingsPath, "notify=" + (notifyOn ? "1" : "0") + Environment.NewLine + "spell=" + (spellOn ? "1" : "0") + Environment.NewLine
+            + "autofix=" + (autoFixOn ? "1" : "0") + Environment.NewLine); } catch { }
     }
 
     // ---------- מגש ----------
@@ -666,11 +982,13 @@ public static class App {
         if (dir != null) {
             ignorePath = Path.Combine(dir, "ignore-words.txt");
             if (File.Exists(ignorePath)) foreach (var line in File.ReadAllLines(ignorePath)) { var w = line.Trim(); if (w.Length > 0) ignore.Add(w); } // באותיות גדולות = מילה שהוקלדה עם Caps Lock
+            LoadFreq(Path.Combine(dir, "he-freq.txt"));
             settingsPath = Path.Combine(dir, "settings.txt");
             if (File.Exists(settingsPath)) foreach (var line in File.ReadAllLines(settingsPath)) {
                 // כבויים רק אם המשתמש כיבה
                 if (line.Trim() == "notify=0") notifyOn = false;
                 if (line.Trim() == "spell=0") spellOn = false;
+                if (line.Trim() == "autofix=0") autoFixOn = false;
             }
         }
     }
@@ -695,9 +1013,12 @@ public static class App {
             notifyItem = new ToolStripMenuItem("הודעה על תיקון", null, delegate { SetNotify(!notifyOn); });
             notifyItem.Checked = notifyOn;
             menu.Items.Add(notifyItem);
-            spellItem = new ToolStripMenuItem("תיקון כתיב (אותיות דומות)", null, delegate { SetSpell(!spellOn); });
+            spellItem = new ToolStripMenuItem("תיקון כתיב", null, delegate { SetSpell(!spellOn); });
             spellItem.Checked = spellOn;
             menu.Items.Add(spellItem);
+            autoFixItem = new ToolStripMenuItem("תיקון כתיב אוטומטי (כבוי: רק הצעות)", null, delegate { SetAutoFix(!autoFixOn); });
+            autoFixItem.Checked = autoFixOn;
+            menu.Items.Add(autoFixItem);
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(new ToolStripMenuItem("יציאה", null, delegate { Application.ExitThread(); }));
             tray = new NotifyIcon(); tray.ContextMenuStrip = menu; tray.Visible = true;
@@ -763,10 +1084,24 @@ public static class App {
         var keys = new List<int>();
         foreach (char c in typed) keys.Add(CharToVk(HebToEng(c)));
         int[] k = keys.ToArray();
-        bool spelled;
-        string r = DecidePlain(KeysToEng(k), KeysToHeb(k), false, LetterCount(k), out spelled);
-        return r == null ? "-" : (spelled ? "spell:" : "") + r;
+        SpellResult sr;
+        string r = DecidePlain(KeysToEng(k), KeysToHeb(k), false, LetterCount(k), null, " ", out sr);
+        return r == null ? "-" : (sr != null ? "spell:" : "") + r;
     }
+    // ההצעות לחלון, מהסבירה ביותר, מופרדות בפסיק ("-" אם אין)
+    public static string SimulateOptions(string typed) {
+        if (!Spell.Init()) return "NO SPELL";
+        SpellResult sr = SpellCheck(typed, null, " ");
+        return sr == null || sr.Options.Count == 0 ? "-" : string.Join(",", sr.Options);
+    }
+    // עם/אם: שתי מילים ותו הסיום אחרי השנייה. מחזיר את שתיהן אחרי התיקון, או "-"
+    public static string SimulatePair(string prev, string cur, string term) {
+        if (!Spell.Init()) return "NO SPELL";
+        SpellResult sr = SpellCheck(cur, prev, term);
+        if (sr == null || sr.Fix == null) return "-";
+        return (sr.PrevFix ?? prev) + " " + sr.Fix;
+    }
+    public static void SetAutoFixForTest(bool on) { autoFixOn = on; }
     static string SimKeys(int[] k, bool engLayout, string screen) {
         int kind = CapsKind(k);
         if (kind == 0 || kind == 3) return "-";

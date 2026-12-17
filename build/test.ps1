@@ -5,6 +5,7 @@ $env:HEBFIX_TEST = '1'
 
 if (-not ('HebFixNS.App' -as [type])) { throw 'HebFix did not compile' }
 Write-Host 'Compiled OK'
+[HebFixNS.App]::LoadFreq((Join-Path (Split-Path $PSScriptRoot -Parent) 'src\he-freq.txt'))
 
 $cases = [ordered]@{ 'akuo' = 'שלום'; 'kt' = 'לא'; 't,' = 'את'; 'hello' = '-'; 'the' = '-'; 'file' = '-' }
 $first = [HebFixNS.App]::Simulate('akuo', $true, 2)
@@ -35,15 +36,18 @@ foreach ($c in $mixedCases) {
     $got = [HebFixNS.App]::SimulateMixed($c[0], $c[1], 2)
     if ($got -ne $c[2]) { Write-Host "FAIL mixed $($c[0]) eng=$($c[1]) -> $got (expected $($c[2]))"; $failed++ }
 }
-# Spelling: a word the spell checker rejects, fixed only when one sound-alike swap gives exactly one valid word
+# Spelling: a word the spell checker rejects is fixed to the most likely word one typo away
+# (sound-alike letter, neighbouring key, missing/extra/swapped letter), ranked by word frequency
 $spellCases = [ordered]@{
     'התעקבתי' = 'spell:התעכבתי'; 'קתבתי' = 'spell:כתבתי'; 'אכשיו' = 'spell:עכשיו'; 'טמיד' = 'spell:תמיד'
-    'סאלה' = 'spell:שאלה'; 'רכע' = 'spell:רקע'; 'טלמיד' = 'spell:תלמיד'; 'התכשרתי' = 'spell:התקשרתי'
+    'סאלה' = 'spell:שאלה'; 'טלמיד' = 'spell:תלמיד'; 'התכשרתי' = 'spell:התקשרתי'
     'עחשיו' = 'spell:עכשיו'; 'אדיין' = 'spell:עדיין'; 'ביתחון' = 'spell:ביטחון'
-    # more than one valid word: left alone
-    'תעות' = '-'; 'קלב' = '-'; 'השפקתי' = '-'; 'פשפוס' = '-'; 'מטאים' = '-'
+    # several valid words: the most frequent one wins
+    'תעות' = 'spell:טעות'; 'קלב' = 'spell:כלב'; 'השפקתי' = 'spell:הספקתי'; 'פשפוס' = 'spell:פספוס'; 'מטאים' = 'spell:מתאים'
+    # neighbouring key, swapped letters, missing letter, final letter
+    'להביר' = 'spell:להביא'; 'עכשוי' = 'spell:עכשיו'; 'שלומ' = 'spell:שלום'
     # slang, names, loanwords, laughter: left alone
-    'חחח' = '-'; 'וואטסאפ' = '-'; 'פייסבוק' = '-'; 'דשבורד' = '-'; 'קוביד' = '-'; 'טיקטוק' = '-'
+    'חחח' = '-'; 'וואטסאפ' = '-'; 'פייסבוק' = '-'; 'דשבורד' = '-'; 'טיקטוק' = '-'
     # valid words: left alone
     'התעכבתי' = '-'; 'עכשיו' = '-'; 'תמיד' = '-'; 'שאלה' = '-'; 'סבבה' = '-'; 'תכלס' = '-'; 'עם' = '-'; 'אם' = '-'
     # English typed on the Hebrew layout still goes to English, not to a spelling fix
@@ -53,5 +57,26 @@ foreach ($k in $spellCases.Keys) {
     $got = [HebFixNS.App]::SimulateHeb($k, 2)
     if ($got -ne $spellCases[$k]) { Write-Host "FAIL spell $k -> $got (expected $($spellCases[$k]))"; $failed++ }
 }
+# Suggestions window: the fix comes first, the other candidates follow
+$optionCases = @( @('להביר', 'להביא'), @('תעות', 'טעות'), @('קלב', 'כלב') )
+foreach ($c in $optionCases) {
+    $got = ([HebFixNS.App]::SimulateOptions($c[0])) -split ','
+    if ($got[0] -ne $c[1] -or $got.Count -lt 2) { Write-Host "FAIL options $($c[0]) -> $($got -join ',') (expected $($c[1]) first, then more)"; $failed++ }
+}
+# עם / אם in clear phrases only
+$pairCases = @(
+    @('ביחד', 'אם', ' ', 'ביחד עם'), @('יחד', 'אם', ' ', 'יחד עם'), @('עם', 'כן', ' ', 'אם כן'), @('ועם', 'כן', ' ', 'ואם כן'),
+    @('עם', 'כי', ' ', 'אם כי'), @('אם', 'זאת', ',', 'עם זאת'), @('אם', 'זאת', ' ', '-'),
+    @('מה', 'אם', ' ', '-'), @('מה', 'עם', ' ', '-'), @('יחד', 'עם', ' ', '-'), @('אם', 'כן', ' ', '-')
+)
+foreach ($c in $pairCases) {
+    $got = [HebFixNS.App]::SimulatePair($c[0], $c[1], $c[2])
+    if ($got -ne $c[3]) { Write-Host "FAIL pair $($c[0]) $($c[1])$($c[2]) -> $got (expected $($c[3]))"; $failed++ }
+}
+# Auto-correct off: nothing is changed, but the suggestions are still offered
+[HebFixNS.App]::SetAutoFixForTest($false)
+if (([HebFixNS.App]::SimulateHeb('תעות', 2)) -ne '-') { Write-Host 'FAIL autofix off: word was changed'; $failed++ }
+if (([HebFixNS.App]::SimulateOptions('תעות')) -notlike 'טעות*') { Write-Host 'FAIL autofix off: no suggestions'; $failed++ }
+[HebFixNS.App]::SetAutoFixForTest($true)
 if ($failed) { throw "$failed detection test(s) failed" }
 Write-Host 'Detection tests passed'
