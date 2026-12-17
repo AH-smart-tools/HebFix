@@ -880,6 +880,7 @@ public static class App {
         protected override CreateParams CreateParams {
             get { var p = base.CreateParams; p.ExStyle |= 0x08000000 | 0x80 | 0x8; return p; } // NOACTIVATE | TOOLWINDOW | TOPMOST
         }
+        [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
         protected override void WndProc(ref Message m) {
             if (m.Msg == 0x21) { m.Result = (IntPtr)3; return; } // WM_MOUSEACTIVATE -> MA_NOACTIVATE
             base.WndProc(ref m);
@@ -919,6 +920,7 @@ public static class App {
             y = Math.Max(full.Top, Math.Min(y, full.Bottom - Height));
             Location = new Point(full.Left + (full.Width - Width) / 2, y);
             if (!Visible) Show();
+            SetWindowPos(Handle, (IntPtr)(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010); // מעל שורת המשימות: TOPMOST, NOSIZE|NOMOVE|NOACTIVATE
             timer.Stop(); timer.Start();
         }
     }
