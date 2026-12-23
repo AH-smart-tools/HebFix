@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HebFix</title>
+<meta name="claude:search" content="דף נחיתה בעברית לכלי HebFix ל-Windows, שמתקן עברית שהוקלדה במקלדת אנגלית, מתקן Caps Lock ומציע תיקוני כתיב. כחול עמוק עם הדגמה של הקלדה ותיקון וחלון הצעות. מסביר תכונות, פרטיות והתקנה.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0b1220);--ink:light-dark(#10223a,#e8eef8);--mute:light-dark(#4a5a70,#a7b4c8);--blue:#1f5fe0;--deep:#0e2f7a;--sky:light-dark(#eaf1ff,#121d33);--acc:#ffb020;--line:light-dark(#d9e2f1,#22314d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Rubik,system-ui,sans-serif;overflow-x:clip}
+a{color:inherit}
+.w{max-width:1180px;margin:0 auto;padding:0 20px}
+nav{background:var(--deep);color:#fff}
+nav .w{display:flex;align-items:center;gap:20px;height:64px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:20px;text-decoration:none}
+.logo i{width:34px;height:34px;border-radius:9px;background:var(--blue);display:grid;place-items:center;font-style:normal;font-size:20px;box-shadow:inset 0 0 0 2px #ffffff40}
+nav .links{margin-inline-start:auto;display:flex;gap:18px;font-size:15px}
+nav .links a{text-decoration:none;opacity:.85}nav .links a:hover{opacity:1}
+@media(max-width:620px){nav .links a:not(:last-child){display:none}}
+header{background:linear-gradient(180deg,var(--deep),#1746b0);color:#fff;padding:56px 0 72px}
+header .w{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:48px;align-items:center}
+@media(max-width:860px){header .w{grid-template-columns:minmax(0,1fr)}}
+h1{font-size:clamp(34px,5vw,52px);line-height:1.08;margin:0 0 18px;font-weight:700}
+header p{font-size:19px;color:#d6e2ff;margin:0 0 28px;max-width:34em}
+.btn{display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:0 24px;border-radius:12px;font-weight:500;text-decoration:none;font-size:17px}
+.b1{background:var(--acc);color:#1a1300}.b1:hover{filter:brightness(1.07)}
+.b2{color:#fff;box-shadow:inset 0 0 0 1.5px #ffffff70;margin-inline-start:10px}
+.tags{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:26px;font-size:15px;color:#c5d4fb}
+.tags span::before{content:"✓ ";color:var(--acc)}
+/* demo */
+.demo{background:#f5f7fb;color:#10223a;border-radius:16px;box-shadow:0 30px 60px #00103a66;overflow:hidden;position:relative}
+.bar{height:36px;background:#e3e8f1;display:flex;align-items:center;gap:7px;padding:0 14px;direction:ltr}
+.bar b{width:11px;height:11px;border-radius:50%;background:#c4ccd9}
+.doc{padding:44px 28px 110px;font-size:21px;min-height:270px}
+.demo p{color:#10223a;max-width:none;font-size:21px;margin:0 0 14px}.demo .cap{font-size:13px;color:#6a7890;margin:-8px 0 16px}.arrow{margin:0 .3em}
+.typed{color:#b23;text-decoration:line-through;font-size:17px}
+.arrow{color:#7a8699;font-size:15px}
+.ok{background:#fff1c9;border-radius:5px;padding:0 4px}
+.sug{position:absolute;inset-inline:0;bottom:16px;margin:auto;width:max-content;max-width:92%;display:flex;gap:4px;padding:6px;border-radius:12px;background:#1b2436e6;color:#fff;font-size:17px;box-shadow:0 10px 24px #0005}
+.sug span{padding:6px 12px;border-radius:8px}.sug span:first-child{background:var(--blue)}
+.sug small{font-size:11px;opacity:.6;margin-inline-start:4px}
+.toast{position:absolute;top:46px;inset-inline-end:24px;background:var(--blue);color:#fff;font-size:13px;padding:5px 10px;border-radius:8px}
+section{padding:72px 0}
+h2{font-size:clamp(28px,3.6vw,40px);line-height:1.1;margin:0 0 12px}
+.lead{color:var(--mute);margin:0 0 36px;max-width:40em}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:20px}
+.f{background:var(--sky);border-radius:16px;padding:24px}
+.f h3{margin:0 0 6px;font-size:20px}
+.f p{margin:0 0 12px;color:var(--mute);font-size:16px}
+.ex{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:16px}
+.ex code{font-family:inherit;background:var(--bg);border-radius:6px;padding:1px 7px}
+.ex em{font-style:normal;color:var(--mute)}
+.ex strong{font-weight:500;background:var(--bg);border-radius:6px;padding:1px 7px;color:var(--blue)}
+.priv{background:var(--deep);color:#fff}
+.priv .w{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:48px;align-items:start}
+@media(max-width:860px){.priv .w{grid-template-columns:minmax(0,1fr)}}
+.priv .lead{color:#c5d4fb}
+.priv ul{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+.priv li{background:#ffffff12;border-radius:12px;padding:14px 18px}
+.priv li b{display:block;color:var(--acc);font-weight:500}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:20px;counter-reset:s;margin-bottom:28px}
+.st{border-top:3px solid var(--blue);padding-top:14px}
+.st::before{counter-increment:s;content:counter(s);display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:var(--blue);color:#fff;font-weight:700;margin-bottom:10px}
+.st h3{margin:0 0 4px;font-size:19px}.st p{margin:0;color:var(--mute);font-size:16px}
+.note{background:var(--sky);border-inline-start:4px solid var(--acc);border-radius:10px;padding:16px 20px;font-size:16px}
+.note b{font-weight:500}
+footer{border-top:1px solid var(--line);padding:28px 0;color:var(--mute);font-size:15px}
+footer .w{display:flex;flex-wrap:wrap;gap:10px 24px;justify-content:space-between}
+@media(prefers-reduced-motion:no-preference){.ok{animation:hl 1.2s ease-out}@keyframes hl{from{background:#ffd55a}}}
+</style>
+</head>
+<body>
+<nav><div class="w">
+  <a class="logo" href="#"><i>ע</i>HebFix</a>
+  <div class="links"><a href="#features">מה הוא עושה</a><a href="#privacy">פרטיות</a><a href="#install">התקנה</a><a href="https://github.com/AH-smart-tools/HebFix">GitHub</a></div>
+</div></nav>
+
+<header><div class="w">
+  <div>
+    <h1>הקלדת בטעות באנגלית? HebFix כבר תיקן.</h1>
+    <p>כלי קטן ל-Windows שמזהה עברית שהוקלדה כשהמקלדת על אנגלית, מתקן אותה ומעביר את המקלדת לעברית. הוא גם מתקן Caps Lock שנלחץ בטעות, שגיאות כתיב ומילים שהתבלבלו כמו עם/אם ולא/לו, הכול על המחשב שלך.</p>
+    <a class="btn b1" href="https://github.com/AH-smart-tools/HebFix/releases/latest">להורדה מ-GitHub</a><a class="btn b2" href="#features">מה הוא עושה</a>
+    <div class="tags"><span>חינם וקוד פתוח</span><span>מתקן בלי אינטרנט</span><span>בלי הרשאות מנהל</span></div>
+  </div>
+  <div class="demo" aria-label="הדגמה של תיקון הקלדה">
+    <div class="bar"><b></b><b></b><b></b></div>
+    <div class="toast"><s style="opacity:.75">akuo</s> ← שלום</div>
+    <div class="doc">
+      <p class="line"><span class="typed" dir="ltr">akuo</span><span class="arrow">←</span><span class="ok">שלום</span>, מה נשמע?</p>
+      <p class="cap">המקלדת הייתה על אנגלית. המילה תוקנה והמקלדת עברה לעברית.</p>
+      <p class="line">אני מגיע <span class="typed">ביחד אם</span><span class="arrow">←</span><span class="ok">ביחד עם</span> אבא</p>
+      <p class="line">צריך <span class="typed">להביר</span><span class="arrow">←</span><span class="ok">להביא</span> את</p>
+    </div>
+    <div class="sug" aria-label="חלון הצעות"><span>להביא<small>1</small></span><span>להביע<small>2</small></span><span>להביר<small>3</small></span></div>
+  </div>
+</div></header>
+
+<section id="features"><div class="w">
+  <h2>מתקן בזמן שאתה מקליד</h2>
+  <p class="lead">מקלידים מילה ואחריה רווח, Enter, Tab או סימן פיסוק, והתיקון קורה מעצמו. הודעה קטנה ליד הסמן מראה מה תוקן, ו-Backspace מיד אחרי התיקון מחזיר את מה שהוקלד.</p>
+  <div class="grid" id="feat"></div>
+</div></section>
+
+<section class="priv" id="privacy"><div class="w">
+  <div>
+    <h2>ההקלדה שלך לא יוצאת מהמחשב</h2>
+    <p class="lead">כדי לתקן הקלדה, הכלי חייב לראות אותה. לכן הקוד פתוח וקריא כולו, וכל אחד יכול לבדוק בדיוק מה הוא עושה.</p>
+  </div>
+  <ul id="priv"></ul>
+</div></section>
+
+<section id="install"><div class="w">
+  <h2>התקנה בשלוש דקות</h2>
+  <p class="lead">ל-Windows בלבד. לא צריך הרשאות מנהל.</p>
+  <div class="steps">
+    <div class="st"><h3>מורידים</h3><p>את קובץ ה-ZIP של הגרסה האחרונה (1.6.2) מעמוד ה-<a href="https://github.com/AH-smart-tools/HebFix/releases/latest">Releases ב-GitHub</a>.</p></div>
+    <div class="st"><h3>מחלצים ומתקינים</h3><p>מחלצים לתיקייה כלשהי ולוחצים לחיצה כפולה על <code>install.cmd</code>. נוצר קיצור דרך בתפריט התחל.</p></div>
+    <div class="st"><h3>מקלידים</h3><p>אייקון כחול עם "ע" מופיע ליד השעון. לחיצה כפולה משהה, ולחיצה ימנית פותחת את ההגדרות, כולל "אודות" (גרסה ודיווח על בעיות) ו"בדוק עדכונים עכשיו".</p></div>
+  </div>
+  <div class="note"><b>חשוב לדעת:</b> הקבצים עדיין לא חתומים דיגיטלית. ייתכן ש-Windows או אנטי-וירוס יתריעו על סקריפט לא חתום שמאזין למקלדת. זו התראה על דפוס התנהגות, לא על קוד זדוני, ואפשר לוודא שהקבצים לא שונו מול <code>SHA256SUMS.txt</code>. הסרה: <code>uninstall.cmd</code>.</div>
+</div></section>
+
+<footer><div class="w">
+  <span>HebFix · AH-smart-tools · רישיון MIT</span>
+  <a href="https://github.com/AH-smart-tools/HebFix">הקוד ב-GitHub</a>
+</div></footer>
+
+<script>{
+const F=[
+ ["עברית שהוקלדה באנגלית","מזהה, מתקן ומעביר את המקלדת לעברית. עובד גם בכיוון ההפוך.",[["akuo"],"שלום"]],
+ ["Caps Lock שנלחץ בטעות","מתקן את המילה ומכבה את Caps Lock. ראשי תיבות כמו NASA נשארים.",[["hELLO"],"Hello"]],
+ ["תיקון כתיב חכם","אות שנשמעת אותו דבר, מקש סמוך, אות חסרה או מיותרת, אותיות שהתחלפו או אות סופית. מדורג לפי שכיחות המילה בעברית.",[["שלומ"],"שלום"]],
+ ["חלון הצעות","כשיש כמה אפשרויות, מופיע מעל שורת המשימות חלון חצי שקוף. לוחצים על מילה או על Ctrl+Shift+1 עד 5. אפשר לכבות את התיקון האוטומטי ולהשאיר רק הצעות.",[["להביר"],"להביא"]],
+ ["עם / אם, לא / לו","בודק את המילה שלפני ואחרי מול סטטיסטיקה של צמדי מילים מספרים בעברית, ומתקן רק כשזה ברור.",[["דיברתי אם אבא"],"דיברתי עם אבא"]],
+ ["מילים שנשמעות דומה","כל/קל, את/עת, אין/עין, עליו/אליו ועוד. כל זוג נבדק על צירופים אמיתיים.",[["יותר כל לי"],"יותר קל לי"]],
+ ["אותיות שהתחלפו","62 זוגות כמו את/תא, אני/אין, מה/הם, כאן/אכן.",[["לסגור תא הדלת"],"לסגור את הדלת"]],
+ ["המילון שלי","מוסיפים מילים מתפריט האייקון או מחלון ההצעות. הן לא מתוקנות, טעות הקלדה מתוקנת אליהן, והן מומרות גם מאנגלית. נשמרות במחשב בלבד.",[["+ הוסף למילון"],""]],
+ ["המרה ידנית","Ctrl+Shift+Space ממיר את המילה האחרונה או טקסט מסומן, ומבטל תיקון שגוי.",[["Ctrl+Shift+Space"],""]]
+];
+const esc=s=>s.replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+document.getElementById('feat').innerHTML=F.map(([t,d,[[a],b]])=>`<div class="f"><h3>${esc(t)}</h3><p>${esc(d)}</p>${b?`<div class="ex"><code dir="auto">${esc(a)}</code><em>←</em><strong>${esc(b)}</strong></div>`:''}</div>`).join('');
+const P=[["התיקון הכול מקומי","בדיקת האיות והמילונים רצים על המחשב. שום מה שמקלידים לא נשלח לשום מקום."],["תקשורת רק לבדיקת עדכונים, ורק באישורך","בהפעלה הראשונה הכלי שואל אם לבדוק עדכונים. אם הסכמת, פעם בשבוע בערך הוא שואל את GitHub מהי הגרסה האחרונה, ותו לא. אפשר לכבות בתפריט האייקון. אם לא הסכמת, הוא לא מתחבר לרשת, אלא אם לחצת בעצמך על 'בדוק עדכונים עכשיו'. עדכון מותקן רק אחרי אימות SHA256."],["אין רישום הקלדות","בזיכרון נשמרות רק המילה הנוכחית ושתיים שלפניה, ונמחקות בלחיצת עכבר או במעבר חלון. שום הקלדה לא נכתבת לדיסק."],["שני קבצים בלבד","רשימת מילים שביטלת את התיקון שלהן, והגדרות."],["שקוף לחלוטין","אייקון גלוי ליד השעון, השהיה ויציאה בלחיצה, והסרה מלאה."],["מוגבל לחלונות רגילים","לא פועל בשדות סיסמה של Windows, במנהלי סיסמאות ובחלונות שרצים כמנהל. בדפדפן כדאי להשהות לפני הקלדת סיסמה."]];
+document.getElementById('priv').innerHTML=P.map(([b,t])=>`<li><b>${esc(b)}</b>${esc(t)}</li>`).join('');
+}</script>
+</body>
+</html>
